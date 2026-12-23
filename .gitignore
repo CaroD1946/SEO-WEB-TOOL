@@ -1,0 +1,22 @@
+# Dependencies & build outputs
+node_modules/
+dist/
+dist-ssr/
+*.tsbuildinfo
+*.local
+
+# OS & Editor temporary files
+.DS_Store
+Thumbs.db
+~$*
+*.tmp
+_tmp/
+
+# Logs
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Outdated 10-week PDF backup if still present locally
+Ke_Hoach_Thuc_Tap_IT_SEO_Platform.pdf
