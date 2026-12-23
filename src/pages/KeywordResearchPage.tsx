@@ -15,9 +15,9 @@ import {
 } from "@/mock/keywords";
 import { createMockKeywordEntry } from "@/mock/rankings";
 import type { SearchIntent } from "@/types/seo";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 import { DemoBanner } from "@/components/ui/DemoBanner";
+import { KpiStrip } from "@/components/ui/KpiStrip";
 import { EChartBox } from "@/components/charts/EChartBox";
 import { downloadCsv } from "@/utils/csv";
 
@@ -99,7 +99,7 @@ export function KeywordResearchPage() {
           type: "line",
           smooth: true,
           itemStyle: { color: "#4f46e5" },
-          areaStyle: { color: "rgba(79,70,229,0.16)" },
+          areaStyle: { color: "rgba(79,70,229,0.12)" },
           data: dataset.overview.trend,
         },
       ],
@@ -123,8 +123,8 @@ export function KeywordResearchPage() {
       series: [
         {
           type: "bar",
-          barWidth: 16,
-          itemStyle: { color: "#2563eb", borderRadius: [0, 6, 6, 0] },
+          barWidth: 14,
+          itemStyle: { color: "#2563eb", borderRadius: [0, 4, 4, 0] },
           data: intentGroups.map((g) => g.count),
         },
       ],
@@ -173,15 +173,13 @@ export function KeywordResearchPage() {
   };
 
   return (
-    <div className="space-y-5">
-      <DemoBanner message="Tra cứu từ khóa từ tập Mock Dataset chuẩn bị sẵn. Nếu nhập từ khóa chưa có trong bộ dữ liệu mẫu, hệ thống sẽ báo không có dữ liệu thay vì tự bịa số liệu Google." />
-
+    <div className="space-y-6">
       <div>
-        <h1 className="text-xl font-bold text-slate-900 dark:text-white">
-          Keyword Research – Nghiên cứu Từ khóa
+        <h1 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-white">
+          Keyword Research
         </h1>
-        <p className="text-xs text-slate-500 dark:text-slate-400">
-          Các từ khóa mẫu có sẵn:{" "}
+        <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+          Chủ đề mẫu có sẵn:{" "}
           {SAMPLE_SEEDS.map((s, idx) => (
             <button
               key={s}
@@ -190,7 +188,7 @@ export function KeywordResearchPage() {
                 setSeedInput(s);
                 setActiveQuery(s);
               }}
-              className="mr-1.5 font-semibold text-indigo-600 hover:underline dark:text-indigo-400"
+              className="mr-1.5 font-medium text-indigo-600 hover:underline dark:text-indigo-400"
             >
               {s}
               {idx < SAMPLE_SEEDS.length - 1 ? "," : ""}
@@ -199,182 +197,172 @@ export function KeywordResearchPage() {
         </p>
       </div>
 
-      {/* Search Box */}
-      <Card>
-        <CardContent className="p-4">
-          <form onSubmit={handleSearch} className="grid grid-cols-1 gap-3 md:grid-cols-12">
-            <div className="relative md:col-span-4">
-              <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400" />
-              <input
-                type="text"
-                value={seedInput}
-                onChange={(e) => setSeedInput(e.target.value)}
-                placeholder="Nhập Seed Keyword (vd: SEO Website, Minecraft Server...)"
-                className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2 pr-3 pl-10 text-sm outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-800"
-              />
-            </div>
-            <select
-              value={country}
-              onChange={(e) => setCountry(e.target.value)}
-              className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium md:col-span-2 dark:border-slate-700 dark:bg-slate-800"
-            >
-              <option value="VN">Việt Nam (VN)</option>
-              <option value="US">Hoa Kỳ (US)</option>
-              <option value="GB">Anh (UK)</option>
-            </select>
-            <select
-              value={language}
-              onChange={(e) => setLanguage(e.target.value)}
-              className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium md:col-span-2 dark:border-slate-700 dark:bg-slate-800"
-            >
-              <option value="Tiếng Việt">Tiếng Việt</option>
-              <option value="Tiếng Anh">Tiếng Anh</option>
-            </select>
-            <select
-              value={engine}
-              onChange={(e) => setEngine(e.target.value)}
-              className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium md:col-span-2 dark:border-slate-700 dark:bg-slate-800"
-            >
-              <option value="Google">Google</option>
-              <option value="Bing">Bing</option>
-            </select>
-            <button
-              type="submit"
-              className="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700 md:col-span-2"
-            >
-              Tra cứu (Mock)
-            </button>
-          </form>
-        </CardContent>
-      </Card>
+      <DemoBanner message="Tra cứu từ khóa từ tập Mock Dataset chuẩn bị sẵn. Nếu nhập từ khóa chưa có trong bộ dữ liệu mẫu, hệ thống sẽ báo không có dữ liệu thay vì tự bịa số liệu Google." />
+
+      {/* Search Bar */}
+      <form
+        onSubmit={handleSearch}
+        className="grid grid-cols-1 gap-2.5 rounded-md border border-slate-200 bg-white p-3.5 md:grid-cols-12 dark:border-slate-800 dark:bg-slate-900"
+      >
+        <div className="relative md:col-span-4">
+          <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+          <input
+            type="text"
+            value={seedInput}
+            onChange={(e) => setSeedInput(e.target.value)}
+            placeholder="Nhập Seed Keyword (vd: SEO Website...)"
+            className="w-full rounded-md border border-slate-200 bg-slate-50/70 py-1.5 pr-3 pl-9 text-sm outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-800"
+          />
+        </div>
+        <select
+          value={country}
+          onChange={(e) => setCountry(e.target.value)}
+          className="rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium md:col-span-2 dark:border-slate-700 dark:bg-slate-800"
+        >
+          <option value="VN">Việt Nam (VN)</option>
+          <option value="US">Hoa Kỳ (US)</option>
+          <option value="GB">Anh (UK)</option>
+        </select>
+        <select
+          value={language}
+          onChange={(e) => setLanguage(e.target.value)}
+          className="rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium md:col-span-2 dark:border-slate-700 dark:bg-slate-800"
+        >
+          <option value="Tiếng Việt">Tiếng Việt</option>
+          <option value="Tiếng Anh">Tiếng Anh</option>
+        </select>
+        <select
+          value={engine}
+          onChange={(e) => setEngine(e.target.value)}
+          className="rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium md:col-span-2 dark:border-slate-700 dark:bg-slate-800"
+        >
+          <option value="Google">Google</option>
+          <option value="Bing">Bing</option>
+        </select>
+        <button
+          type="submit"
+          className="rounded-md bg-indigo-600 px-4 py-1.5 text-xs font-medium text-white hover:bg-indigo-700 md:col-span-2"
+        >
+          Tra cứu (Mock)
+        </button>
+      </form>
 
       {!dataset ? (
-        <Card>
-          <CardContent className="py-12 text-center">
-            <SearchX className="mx-auto h-11 w-11 text-slate-300 dark:text-slate-600" />
-            <h2 className="mt-3 text-base font-bold text-slate-800 dark:text-slate-100">
-              Không có dữ liệu mẫu cho từ khóa "{activeQuery}"
-            </h2>
-            <p className="mx-auto mt-1 max-w-md text-xs text-slate-500 dark:text-slate-400">
-              Theo nguyên tắc minh bạch Demo, hệ thống không tự bịa số liệu Google cho từ khóa ngoài bộ Mock Dataset ({KEYWORD_RESEARCH_DATASETS.length} chủ đề mẫu). Hãy chọn nhanh một chủ đề dưới đây:
-            </p>
-            <div className="mt-4 flex flex-wrap justify-center gap-2">
-              {SAMPLE_SEEDS.map((s) => (
-                <button
-                  key={s}
-                  type="button"
-                  onClick={() => {
-                    setSeedInput(s);
-                    setActiveQuery(s);
-                  }}
-                  className="rounded-xl border border-indigo-200 bg-indigo-50 px-3.5 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 dark:border-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300"
-                >
-                  {s}
-                </button>
-              ))}
-            </div>
-          </CardContent>
-        </Card>
+        <div className="rounded-md border border-slate-200 bg-white py-12 text-center dark:border-slate-800 dark:bg-slate-900">
+          <SearchX className="mx-auto h-10 w-10 text-slate-300 dark:text-slate-600" />
+          <h2 className="mt-3 text-base font-semibold text-slate-800 dark:text-slate-100">
+            Không có dữ liệu mẫu cho từ khóa "{activeQuery}"
+          </h2>
+          <p className="mx-auto mt-1 max-w-md text-xs text-slate-500 dark:text-slate-400">
+            Hệ thống không tự bịa số liệu Google cho từ khóa ngoài bộ Mock Dataset ({KEYWORD_RESEARCH_DATASETS.length} chủ đề mẫu). Hãy chọn một chủ đề dưới đây:
+          </p>
+          <div className="mt-4 flex flex-wrap justify-center gap-2">
+            {SAMPLE_SEEDS.map((s) => (
+              <button
+                key={s}
+                type="button"
+                onClick={() => {
+                  setSeedInput(s);
+                  setActiveQuery(s);
+                }}
+                className="rounded-md border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-medium text-indigo-700 hover:bg-indigo-100 dark:border-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300"
+              >
+                {s}
+              </button>
+            ))}
+          </div>
+        </div>
       ) : (
         <>
-          {/* Overview + Trend + Intent Groups */}
-          <div className="grid grid-cols-1 gap-5 xl:grid-cols-12">
-            <Card className="xl:col-span-7">
-              <CardHeader>
-                <div>
-                  <CardTitle>
-                    Tổng quan từ khóa: "{dataset.displayKeyword}"
-                  </CardTitle>
-                  <p className="mt-0.5 text-xs text-slate-500">
-                    {country} • {language} • {engine} (Mock Dataset)
-                  </p>
-                </div>
-                <Badge variant="primary">{dataset.overview.intent}</Badge>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                  <div className="rounded-xl bg-slate-50 p-3 dark:bg-slate-800/60">
-                    <p className="text-[11px] text-slate-500">Search Volume</p>
-                    <p className="mt-1 text-xl font-bold text-slate-900 dark:text-white">
-                      {dataset.overview.searchVolume.toLocaleString("vi-VN")}
-                    </p>
-                  </div>
-                  <div className="rounded-xl bg-slate-50 p-3 dark:bg-slate-800/60">
-                    <p className="text-[11px] text-slate-500">Difficulty (KD)</p>
-                    <p className="mt-1 text-xl font-bold text-indigo-600">
-                      {dataset.overview.difficulty}/100
-                    </p>
-                  </div>
-                  <div className="rounded-xl bg-slate-50 p-3 dark:bg-slate-800/60">
-                    <p className="text-[11px] text-slate-500">CPC (Ước tính)</p>
-                    <p className="mt-1 text-xl font-bold text-slate-900 dark:text-white">
-                      ${dataset.overview.cpc.toFixed(2)}
-                    </p>
-                  </div>
-                  <div className="rounded-xl bg-slate-50 p-3 dark:bg-slate-800/60">
-                    <p className="text-[11px] text-slate-500">Competition</p>
-                    <p className="mt-1 text-xl font-bold text-amber-600">
-                      {dataset.overview.competition}
-                    </p>
-                  </div>
-                </div>
-                <EChartBox option={trendOption} height={175} />
-              </CardContent>
-            </Card>
+          <KpiStrip
+            items={[
+              {
+                label: "Search Volume",
+                value: dataset.overview.searchVolume.toLocaleString("vi-VN"),
+                trend: dataset.displayKeyword,
+                trendTone: "neutral",
+              },
+              {
+                label: "Keyword Difficulty",
+                value: `${dataset.overview.difficulty}/100`,
+                trend: dataset.overview.difficulty >= 60 ? "Cạnh tranh cao" : "Trung bình",
+                trendTone: dataset.overview.difficulty >= 60 ? "warning" : "positive",
+              },
+              {
+                label: "CPC (Ước tính)",
+                value: `$${dataset.overview.cpc.toFixed(2)}`,
+                trend: `${country} • ${engine}`,
+                trendTone: "neutral",
+              },
+              {
+                label: "Search Intent",
+                value: dataset.overview.intent,
+                trend: `Competition: ${dataset.overview.competition}`,
+                trendTone: "neutral",
+              },
+            ]}
+          />
 
-            <div className="flex flex-col gap-5 xl:col-span-5">
-              <Card>
-                <CardHeader>
-                  <CardTitle>Phân nhóm Keyword Groups (Intent)</CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <EChartBox option={groupBarOption} height={150} />
-                </CardContent>
-              </Card>
-
-              <Card className="flex-1">
-                <CardHeader>
-                  <CardTitle className="flex items-center gap-1.5">
-                    <Sparkles className="h-4 w-4 text-indigo-500" />
-                    Related Keywords (Biến thể liên quan)
-                  </CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <div className="flex flex-wrap gap-2">
-                    {dataset.relatedKeywords.map((rk) => (
-                      <button
-                        key={rk}
-                        type="button"
-                        onClick={() => handleAddToTracker(rk)}
-                        className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
-                        title="Nhấn để thêm vào Rank Tracker"
-                      >
-                        <Plus className="h-3 w-3 text-indigo-500" />
-                        {rk}
-                      </button>
-                    ))}
-                  </div>
-                </CardContent>
-              </Card>
+          {/* Unified Overview Trend + Intent Groups + Related Keywords */}
+          <section className="grid grid-cols-1 divide-y divide-slate-200 rounded-md border border-slate-200 bg-white xl:grid-cols-12 xl:divide-x xl:divide-y-0 dark:divide-slate-800 dark:border-slate-800 dark:bg-slate-900">
+            <div className="p-5 xl:col-span-7">
+              <div className="mb-3 flex items-center justify-between">
+                <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                  Search Volume Trend 12 tháng: "{dataset.displayKeyword}"
+                </h2>
+                <Badge variant="demo">Mock Dataset</Badge>
+              </div>
+              <EChartBox option={trendOption} height={220} />
             </div>
-          </div>
 
-          {/* Keyword Suggestions Table */}
-          <Card>
-            <CardHeader>
+            <div className="divide-y divide-slate-200 xl:col-span-5 dark:divide-slate-800">
+              <div className="p-5">
+                <h2 className="mb-2 text-sm font-semibold text-slate-900 dark:text-slate-100">
+                  Keyword Groups (Intent)
+                </h2>
+                <EChartBox option={groupBarOption} height={135} />
+              </div>
+              <div className="p-5">
+                <div className="mb-2.5 flex items-center gap-1.5 text-sm font-semibold text-slate-900 dark:text-slate-100">
+                  <Sparkles className="h-3.5 w-3.5 text-indigo-500" />
+                  Related Keywords
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {dataset.relatedKeywords.map((rk) => (
+                    <button
+                      key={rk}
+                      type="button"
+                      onClick={() => handleAddToTracker(rk)}
+                      className="inline-flex items-center gap-1 rounded border border-slate-200 bg-slate-50 px-2 py-1 text-xs font-medium text-slate-700 hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                      title="Nhấn để thêm vào Rank Tracker"
+                    >
+                      <Plus className="h-3 w-3 text-indigo-500" />
+                      {rk}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </section>
+
+          {/* Keyword Suggestions Wide Flat Table */}
+          <section className="overflow-hidden rounded-md border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-5 py-3 dark:border-slate-800">
               <div className="flex flex-wrap items-center gap-2.5">
-                <CardTitle>Keyword Suggestions ({filteredSuggestions.length})</CardTitle>
+                <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                  Keyword Suggestions ({filteredSuggestions.length})
+                </h2>
                 <input
                   type="text"
                   value={tableSearch}
                   onChange={(e) => setTableSearch(e.target.value)}
-                  placeholder="Lọc trong bảng gợi ý..."
-                  className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-800"
+                  placeholder="Lọc trong bảng..."
+                  className="rounded-md border border-slate-200 bg-slate-50/70 px-3 py-1 text-xs outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-800"
                 />
                 <select
                   value={intentFilter}
                   onChange={(e) => setIntentFilter(e.target.value)}
-                  className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-800"
+                  className="rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs dark:border-slate-700 dark:bg-slate-800"
                 >
                   <option value="ALL">Mọi Intent</option>
                   <option value="Informational">Informational</option>
@@ -386,19 +374,19 @@ export function KeywordResearchPage() {
               <button
                 type="button"
                 onClick={handleExport}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-1.5 text-xs font-semibold hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900"
+                className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900"
               >
-                <Download className="h-4 w-4 text-emerald-600" />
+                <Download className="h-3.5 w-3.5 text-emerald-600" />
                 Export CSV
               </button>
-            </CardHeader>
+            </div>
 
             <div className="overflow-x-auto">
               <table className="w-full text-left text-sm">
-                <thead className="border-b border-slate-100 bg-slate-50 text-xs font-semibold text-slate-500 uppercase dark:border-slate-800 dark:bg-slate-800/60">
+                <thead className="sticky top-0 border-b border-slate-200 bg-slate-50/90 text-[11px] font-semibold text-slate-500 uppercase dark:border-slate-800 dark:bg-slate-800/60">
                   <tr>
-                    <th className="px-5 py-3">Keyword</th>
-                    <th className="px-3 py-3 text-right">
+                    <th className="px-5 py-2.5">Keyword</th>
+                    <th className="px-3 py-2.5 text-right">
                       <button
                         type="button"
                         onClick={() => {
@@ -410,7 +398,7 @@ export function KeywordResearchPage() {
                         Search Volume <ArrowUpDown className="h-3 w-3" />
                       </button>
                     </th>
-                    <th className="px-3 py-3 text-right">
+                    <th className="px-3 py-2.5 text-right">
                       <button
                         type="button"
                         onClick={() => {
@@ -422,7 +410,7 @@ export function KeywordResearchPage() {
                         Difficulty <ArrowUpDown className="h-3 w-3" />
                       </button>
                     </th>
-                    <th className="px-3 py-3 text-right">
+                    <th className="px-3 py-2.5 text-right">
                       <button
                         type="button"
                         onClick={() => {
@@ -434,21 +422,21 @@ export function KeywordResearchPage() {
                         CPC <ArrowUpDown className="h-3 w-3" />
                       </button>
                     </th>
-                    <th className="px-3 py-3">Competition</th>
-                    <th className="px-3 py-3">Intent</th>
-                    <th className="px-5 py-3 text-right">Action</th>
+                    <th className="px-3 py-2.5">Competition</th>
+                    <th className="px-3 py-2.5">Intent</th>
+                    <th className="px-5 py-2.5 text-right">Action</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                   {filteredSuggestions.map((item) => (
-                    <tr key={item.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
-                      <td className="px-5 py-3 font-semibold text-slate-900 dark:text-white">
+                    <tr key={item.id} className="transition-colors hover:bg-slate-50/80 dark:hover:bg-slate-800/40">
+                      <td className="px-5 py-2.5 font-medium text-slate-900 dark:text-white">
                         {item.keyword}
                       </td>
-                      <td className="px-3 py-3 text-right font-medium">
+                      <td className="px-3 py-2.5 text-right tabular-nums">
                         {item.searchVolume.toLocaleString("vi-VN")}
                       </td>
-                      <td className="px-3 py-3 text-right">
+                      <td className="px-3 py-2.5 text-right">
                         <Badge
                           variant={
                             item.difficulty >= 60
@@ -461,20 +449,20 @@ export function KeywordResearchPage() {
                           {item.difficulty}
                         </Badge>
                       </td>
-                      <td className="px-3 py-3 text-right font-mono text-xs">
+                      <td className="px-3 py-2.5 text-right font-mono text-xs tabular-nums">
                         ${item.cpc.toFixed(2)}
                       </td>
-                      <td className="px-3 py-3 text-xs">{item.competition}</td>
-                      <td className="px-3 py-3">
+                      <td className="px-3 py-2.5 text-xs">{item.competition}</td>
+                      <td className="px-3 py-2.5">
                         <Badge variant="default">{item.intent}</Badge>
                       </td>
-                      <td className="px-5 py-3 text-right">
+                      <td className="px-5 py-2.5 text-right">
                         <button
                           type="button"
                           onClick={() => handleAddToTracker(item.keyword)}
-                          className="inline-flex items-center gap-1 rounded-lg bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 dark:bg-indigo-950/60 dark:text-indigo-300"
+                          className="inline-flex items-center gap-1 rounded border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-[11px] font-medium text-indigo-700 hover:bg-indigo-100 dark:border-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300"
                         >
-                          <Plus className="h-3.5 w-3.5" /> Add to Keyword List
+                          <Plus className="h-3 w-3" /> Add to Keyword List
                         </button>
                       </td>
                     </tr>
@@ -482,7 +470,7 @@ export function KeywordResearchPage() {
                 </tbody>
               </table>
             </div>
-          </Card>
+          </section>
         </>
       )}
     </div>

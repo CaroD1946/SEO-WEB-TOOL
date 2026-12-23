@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { RotateCcw, Save, Sun, Moon, ShieldCheck } from "lucide-react";
 import { useDemo } from "@/context/DemoContext";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 import { Modal } from "@/components/ui/Modal";
 import { DemoBanner } from "@/components/ui/DemoBanner";
@@ -39,146 +38,158 @@ export function SettingsPage() {
   };
 
   return (
-    <div className="space-y-5">
-      <DemoBanner message="Trang cài đặt lưu cấu hình Demo vào trình duyệt (localStorage). Không lưu API Key thật và không kết nối máy chủ Backend." />
-
+    <div className="space-y-6">
       <div>
-        <h1 className="text-xl font-bold text-slate-900 dark:text-white">
-          Settings – Cài đặt Hệ thống Demo
+        <h1 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-white">
+          Settings
         </h1>
-        <p className="text-xs text-slate-500 dark:text-slate-400">
+        <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
           Quản lý hồ sơ thực tập sinh, giao diện Sáng/Tối, thông báo và khôi phục dữ liệu mẫu
         </p>
       </div>
 
-      <div className="grid grid-cols-1 gap-5 xl:grid-cols-12">
-        {/* Profile & General */}
-        <Card className="xl:col-span-7">
-          <CardHeader>
-            <CardTitle>Profile &amp; General Preferences</CardTitle>
-            <Badge variant="demo">Local Demo State</Badge>
-          </CardHeader>
-          <CardContent>
-            <form onSubmit={handleSaveProfile} className="space-y-4">
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <div>
-                  <label className="block text-xs font-semibold">Họ tên hiển thị</label>
-                  <input
-                    type="text"
-                    value={profileName}
-                    onChange={(e) => setProfileName(e.target.value)}
-                    className="mt-1.5 w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-800"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold">Email</label>
-                  <input
-                    type="email"
-                    value={profileEmail}
-                    onChange={(e) => setProfileEmail(e.target.value)}
-                    className="mt-1.5 w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-800"
-                  />
-                </div>
-              </div>
+      <DemoBanner message="Trang cài đặt lưu cấu hình Demo vào trình duyệt (localStorage). Không lưu API Key thật và không kết nối máy chủ Backend." />
 
+      {/* Unified Flat Two-Column Settings Workspace */}
+      <section className="grid grid-cols-1 divide-y divide-slate-200 rounded-md border border-slate-200 bg-white xl:grid-cols-12 xl:divide-x xl:divide-y-0 dark:divide-slate-800 dark:border-slate-800 dark:bg-slate-900">
+        {/* Left: Profile & General */}
+        <div className="xl:col-span-7">
+          <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3.5 dark:border-slate-800">
+            <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+              Profile &amp; General Preferences
+            </h2>
+            <Badge variant="demo">Local Demo State</Badge>
+          </div>
+
+          <form onSubmit={handleSaveProfile} className="space-y-4 p-5">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div>
-                <label className="block text-xs font-semibold">Vai trò trình bày</label>
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+                  Họ tên hiển thị
+                </label>
                 <input
                   type="text"
-                  value={profileRole}
-                  onChange={(e) => setProfileRole(e.target.value)}
-                  className="mt-1.5 w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-800"
+                  value={profileName}
+                  onChange={(e) => setProfileName(e.target.value)}
+                  className="mt-1 w-full rounded-md border border-slate-200 px-3 py-1.5 text-sm outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-800"
                 />
               </div>
-
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-                <div>
-                  <label className="block text-xs font-semibold">Quốc gia mặc định</label>
-                  <select
-                    value={defaultCountry}
-                    onChange={(e) => setDefaultCountry(e.target.value)}
-                    className="mt-1.5 w-full rounded-xl border border-slate-200 px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-800"
-                  >
-                    <option value="VN (Việt Nam)">VN (Việt Nam)</option>
-                    <option value="US (Hoa Kỳ)">US (Hoa Kỳ)</option>
-                    <option value="SG (Singapore)">SG (Singapore)</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold">Thiết bị mặc định</label>
-                  <select
-                    value={defaultDevice}
-                    onChange={(e) => setDefaultDevice(e.target.value as "Desktop" | "Mobile")}
-                    className="mt-1.5 w-full rounded-xl border border-slate-200 px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-800"
-                  >
-                    <option value="Mobile">Mobile</option>
-                    <option value="Desktop">Desktop</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold">Language (Ngôn ngữ)</label>
-                  <select
-                    value={language}
-                    onChange={(e) => setLanguage(e.target.value as "vi" | "en")}
-                    className="mt-1.5 w-full rounded-xl border border-slate-200 px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-800"
-                  >
-                    <option value="vi">Tiếng Việt (Chính)</option>
-                    <option value="en">English (SEO Terms)</option>
-                  </select>
-                </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+                  Email
+                </label>
+                <input
+                  type="email"
+                  value={profileEmail}
+                  onChange={(e) => setProfileEmail(e.target.value)}
+                  className="mt-1 w-full rounded-md border border-slate-200 px-3 py-1.5 text-sm outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-800"
+                />
               </div>
+            </div>
 
-              <div className="flex justify-end pt-2">
-                <button
-                  type="submit"
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
+            <div>
+              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+                Vai trò trình bày
+              </label>
+              <input
+                type="text"
+                value={profileRole}
+                onChange={(e) => setProfileRole(e.target.value)}
+                className="mt-1 w-full rounded-md border border-slate-200 px-3 py-1.5 text-sm outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-800"
+              />
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+              <div>
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+                  Quốc gia mặc định
+                </label>
+                <select
+                  value={defaultCountry}
+                  onChange={(e) => setDefaultCountry(e.target.value)}
+                  className="mt-1 w-full rounded-md border border-slate-200 px-3 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-800"
                 >
-                  <Save className="h-4 w-4" /> Lưu cấu hình
-                </button>
+                  <option value="VN (Việt Nam)">VN (Việt Nam)</option>
+                  <option value="US (Hoa Kỳ)">US (Hoa Kỳ)</option>
+                  <option value="SG (Singapore)">SG (Singapore)</option>
+                </select>
               </div>
-            </form>
-          </CardContent>
-        </Card>
-
-        {/* Appearance & Notifications */}
-        <div className="space-y-5 xl:col-span-5">
-          <Card>
-            <CardHeader>
-              <CardTitle>Appearance (Giao diện)</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              <div className="grid grid-cols-2 gap-3">
-                <button
-                  type="button"
-                  onClick={() => setTheme("light")}
-                  className={`flex items-center justify-center gap-2 rounded-xl border p-3 text-xs font-semibold transition-all ${
-                    theme === "light"
-                      ? "border-indigo-600 bg-indigo-50 text-indigo-700"
-                      : "border-slate-200 dark:border-slate-700"
-                  }`}
+              <div>
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+                  Thiết bị mặc định
+                </label>
+                <select
+                  value={defaultDevice}
+                  onChange={(e) => setDefaultDevice(e.target.value as "Desktop" | "Mobile")}
+                  className="mt-1 w-full rounded-md border border-slate-200 px-3 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-800"
                 >
-                  <Sun className="h-4 w-4" /> Light Mode
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setTheme("dark")}
-                  className={`flex items-center justify-center gap-2 rounded-xl border p-3 text-xs font-semibold transition-all ${
-                    theme === "dark"
-                      ? "border-indigo-500 bg-indigo-950/60 text-indigo-300"
-                      : "border-slate-200 dark:border-slate-700"
-                  }`}
-                >
-                  <Moon className="h-4 w-4" /> Dark Mode
-                </button>
+                  <option value="Mobile">Mobile</option>
+                  <option value="Desktop">Desktop</option>
+                </select>
               </div>
-            </CardContent>
-          </Card>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+                  Language
+                </label>
+                <select
+                  value={language}
+                  onChange={(e) => setLanguage(e.target.value as "vi" | "en")}
+                  className="mt-1 w-full rounded-md border border-slate-200 px-3 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-800"
+                >
+                  <option value="vi">Tiếng Việt (Chính)</option>
+                  <option value="en">English (SEO Terms)</option>
+                </select>
+              </div>
+            </div>
 
-          <Card>
-            <CardHeader>
-              <CardTitle>Notification Preferences (Mock)</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-3 text-xs">
+            <div className="flex justify-end border-t border-slate-100 pt-4 dark:border-slate-800">
+              <button
+                type="submit"
+                className="inline-flex items-center gap-1.5 rounded-md bg-indigo-600 px-4 py-1.5 text-xs font-medium text-white hover:bg-indigo-700"
+              >
+                <Save className="h-3.5 w-3.5" /> Lưu cấu hình
+              </button>
+            </div>
+          </form>
+        </div>
+
+        {/* Right: Appearance, Notifications, Demo Reset */}
+        <div className="divide-y divide-slate-200 xl:col-span-5 dark:divide-slate-800">
+          <div className="p-5">
+            <h2 className="mb-3 text-sm font-semibold text-slate-900 dark:text-slate-100">
+              Appearance (Giao diện)
+            </h2>
+            <div className="grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                onClick={() => setTheme("light")}
+                className={`flex items-center justify-center gap-2 rounded-md border p-2.5 text-xs font-medium transition-colors ${
+                  theme === "light"
+                    ? "border-indigo-600 bg-indigo-50 text-indigo-700"
+                    : "border-slate-200 hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800"
+                }`}
+              >
+                <Sun className="h-4 w-4" /> Light Mode
+              </button>
+              <button
+                type="button"
+                onClick={() => setTheme("dark")}
+                className={`flex items-center justify-center gap-2 rounded-md border p-2.5 text-xs font-medium transition-colors ${
+                  theme === "dark"
+                    ? "border-indigo-500 bg-indigo-950/60 text-indigo-300"
+                    : "border-slate-200 hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800"
+                }`}
+              >
+                <Moon className="h-4 w-4" /> Dark Mode
+              </button>
+            </div>
+          </div>
+
+          <div className="p-5">
+            <h2 className="mb-3 text-sm font-semibold text-slate-900 dark:text-slate-100">
+              Notification Preferences (Mock)
+            </h2>
+            <div className="divide-y divide-slate-100 rounded-md border border-slate-200 text-xs dark:divide-slate-800 dark:border-slate-800">
               <ToggleRow
                 label="Cảnh báo khi từ khóa tụt hạng mạnh (Mock)"
                 checked={settings.notifications.rankDropAlert}
@@ -209,32 +220,27 @@ export function SettingsPage() {
                   }))
                 }
               />
-            </CardContent>
-          </Card>
+            </div>
+          </div>
 
-          {/* Demo Data Management */}
-          <Card className="border-rose-200 dark:border-rose-900/60">
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2 text-rose-700 dark:text-rose-400">
-                <ShieldCheck className="h-4 w-4" />
-                Demo Data Management
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-3 text-xs">
-              <p className="text-slate-600 dark:text-slate-400">
-                Xóa toàn bộ thay đổi bạn đã thêm/sửa trong phiên trình diễn (dự án mới, từ khóa mới, URL kiểm tra...) và đưa Mock Data về trạng thái gốc ban đầu.
-              </p>
-              <button
-                type="button"
-                onClick={() => setConfirmResetOpen(true)}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 px-4 py-2 text-xs font-semibold text-white hover:bg-rose-700"
-              >
-                <RotateCcw className="h-4 w-4" /> Reset Demo Data
-              </button>
-            </CardContent>
-          </Card>
+          <div className="p-5">
+            <div className="mb-2 flex items-center gap-2 text-sm font-semibold text-rose-700 dark:text-rose-400">
+              <ShieldCheck className="h-4 w-4" />
+              Demo Data Management
+            </div>
+            <p className="mb-3 text-xs text-slate-600 dark:text-slate-400">
+              Xóa toàn bộ thay đổi đã thêm/sửa trong phiên trình diễn và đưa Mock Data về trạng thái gốc ban đầu.
+            </p>
+            <button
+              type="button"
+              onClick={() => setConfirmResetOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-md bg-rose-600 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-rose-700"
+            >
+              <RotateCcw className="h-3.5 w-3.5" /> Reset Demo Data
+            </button>
+          </div>
         </div>
-      </div>
+      </section>
 
       <Modal
         open={confirmResetOpen}
@@ -250,7 +256,7 @@ export function SettingsPage() {
             <button
               type="button"
               onClick={() => setConfirmResetOpen(false)}
-              className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold dark:border-slate-700"
+              className="rounded-md border border-slate-200 px-3.5 py-1.5 text-xs font-medium dark:border-slate-700"
             >
               Hủy
             </button>
@@ -260,7 +266,7 @@ export function SettingsPage() {
                 resetDemoData();
                 setConfirmResetOpen(false);
               }}
-              className="rounded-xl bg-rose-600 px-4 py-2 text-xs font-semibold text-white hover:bg-rose-700"
+              className="rounded-md bg-rose-600 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-rose-700"
             >
               Xác nhận Reset
             </button>
@@ -281,7 +287,7 @@ function ToggleRow({
   onChange: (val: boolean) => void;
 }) {
   return (
-    <label className="flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-slate-100 bg-slate-50 px-3.5 py-2.5 dark:border-slate-800 dark:bg-slate-800/50">
+    <label className="flex cursor-pointer items-center justify-between gap-3 px-3.5 py-2.5 transition-colors hover:bg-slate-50 dark:hover:bg-slate-800/40">
       <span className="font-medium text-slate-700 dark:text-slate-200">{label}</span>
       <input
         type="checkbox"

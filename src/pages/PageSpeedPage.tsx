@@ -3,7 +3,6 @@ import type { EChartsOption } from "echarts";
 import { Smartphone, Monitor, Play, Loader2, Zap, ChevronDown, ChevronUp } from "lucide-react";
 import { useDemo } from "@/context/DemoContext";
 import { INITIAL_PAGESPEED_DATA } from "@/mock/pagespeed";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 import { DemoBanner } from "@/components/ui/DemoBanner";
 import { EChartBox } from "@/components/charts/EChartBox";
@@ -43,7 +42,7 @@ export function PageSpeedPage() {
             valueAnimation: true,
             offsetCenter: [0, "5%"],
             fontSize: 24,
-            fontWeight: 700,
+            fontWeight: 600,
             color: isDark ? "#f8fafc" : "#0f172a",
             formatter: "{value}",
           },
@@ -59,6 +58,7 @@ export function PageSpeedPage() {
       tooltip: { trigger: "axis" },
       legend: {
         top: 0,
+        left: 0,
         textStyle: { color: isDark ? "#cbd5e1" : "#475569", fontSize: 11 },
       },
       grid: { left: 36, right: 16, top: 34, bottom: 26 },
@@ -116,32 +116,32 @@ export function PageSpeedPage() {
         "Hoàn tất mô phỏng PageSpeed",
         `Đã cập nhật kết quả ${device === "mobile" ? "Mobile" : "Desktop"} cho ${activeProject.domain} (Mock Data).`
       );
-    }, 1100);
+    }, 1000);
   };
 
   return (
-    <div className="space-y-5">
-      <DemoBanner message="Giao diện lấy cảm hứng từ Google PageSpeed Insights & Lighthouse. Toàn bộ điểm số và Core Web Vitals là Mock Data — KHÔNG gọi Google PageSpeed Insights API." />
-
-      {/* Top Controls */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold text-slate-900 dark:text-white">
-            PageSpeed Analyzer – Phân tích Tốc độ
+          <h1 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-white">
+            PageSpeed Analyzer
           </h1>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
-            URL mẫu: <span className="font-mono font-semibold text-indigo-600">{projectData.sampleUrl}</span> • Cập nhật: {report.lastAnalyzed}
+          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+            URL mẫu:{" "}
+            <span className="font-mono font-medium text-indigo-600 dark:text-indigo-400">
+              {projectData.sampleUrl}
+            </span>{" "}
+            • Cập nhật: {report.lastAnalyzed}
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
-          {/* Device Selector */}
-          <div className="flex items-center rounded-xl border border-slate-200 bg-white p-1 dark:border-slate-700 dark:bg-slate-900">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex rounded-md border border-slate-200 bg-white p-0.5 dark:border-slate-700 dark:bg-slate-900">
             <button
               type="button"
               onClick={() => setDevice("mobile")}
               className={cn(
-                "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors",
+                "inline-flex items-center gap-1.5 rounded px-2.5 py-1 text-xs font-medium transition-colors",
                 device === "mobile"
                   ? "bg-indigo-600 text-white"
                   : "text-slate-600 hover:text-slate-900 dark:text-slate-300"
@@ -153,7 +153,7 @@ export function PageSpeedPage() {
               type="button"
               onClick={() => setDevice("desktop")}
               className={cn(
-                "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors",
+                "inline-flex items-center gap-1.5 rounded px-2.5 py-1 text-xs font-medium transition-colors",
                 device === "desktop"
                   ? "bg-indigo-600 text-white"
                   : "text-slate-600 hover:text-slate-900 dark:text-slate-300"
@@ -167,38 +167,42 @@ export function PageSpeedPage() {
             type="button"
             onClick={handleRunAnalysis}
             disabled={running}
-            className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-60"
+            className="inline-flex items-center gap-1.5 rounded-md bg-indigo-600 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-indigo-700 disabled:opacity-60"
           >
             {running ? (
               <>
-                <Loader2 className="h-4 w-4 animate-spin" /> Đang phân tích (Mock)...
+                <Loader2 className="h-3.5 w-3.5 animate-spin" /> Đang phân tích (Mock)...
               </>
             ) : (
               <>
-                <Play className="h-4 w-4" /> Run Analysis
+                <Play className="h-3.5 w-3.5" /> Run Analysis
               </>
             )}
           </button>
         </div>
       </div>
 
-      {/* 4 Lighthouse Score Gauges */}
-      <Card>
-        <CardHeader>
-          <CardTitle>
-            Tổng quan Lighthouse Score ({device === "mobile" ? "Mobile" : "Desktop"} – Mock)
-          </CardTitle>
-          <div className="flex items-center gap-3 text-[11px]">
-            <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-full bg-emerald-600" /> 90–100 Tốt</span>
-            <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-full bg-amber-600" /> 70–89 Trung bình</span>
-            <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-full bg-rose-600" /> &lt; 70 Kém</span>
+      <DemoBanner message="Giao diện lấy cảm hứng từ Google PageSpeed Insights & Lighthouse. Toàn bộ điểm số và Core Web Vitals là Mock Data — KHÔNG gọi Google PageSpeed Insights API." />
+
+      {/* Unified Lighthouse Scores + Core Web Vitals Panel */}
+      <section className="overflow-hidden rounded-md border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-5 py-3.5 dark:border-slate-800">
+          <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+            Lighthouse Overview &amp; Core Web Vitals ({device === "mobile" ? "Mobile" : "Desktop"} – Mock)
+          </h2>
+          <div className="flex items-center gap-3 text-[11px] text-slate-500">
+            <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-emerald-600" /> 90–100 Tốt</span>
+            <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-amber-600" /> 70–89 Trung bình</span>
+            <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-rose-600" /> &lt; 70 Kém</span>
           </div>
-        </CardHeader>
-        <CardContent>
+        </div>
+
+        {/* 4 Gauges Strip */}
+        <div className="border-b border-slate-200 p-5 dark:border-slate-800">
           {running ? (
-            <div className="grid grid-cols-2 gap-4 py-8 sm:grid-cols-4">
+            <div className="grid grid-cols-2 gap-4 py-6 sm:grid-cols-4">
               {[1, 2, 3, 4].map((i) => (
-                <div key={i} className="mx-auto h-32 w-32 animate-pulse rounded-full bg-slate-100 dark:bg-slate-800" />
+                <div key={i} className="mx-auto h-28 w-28 animate-pulse rounded-full bg-slate-100 dark:bg-slate-800" />
               ))}
             </div>
           ) : (
@@ -210,7 +214,7 @@ export function PageSpeedPage() {
                 { label: "SEO", value: report.scoreSeo },
               ].map((g) => (
                 <div key={g.label} className="flex flex-col items-center">
-                  <EChartBox option={makeGauge(g.label, g.value)} height={150} />
+                  <EChartBox option={makeGauge(g.label, g.value)} height={145} />
                   <span className="-mt-1 text-xs font-semibold text-slate-700 dark:text-slate-200">
                     {g.label}
                   </span>
@@ -218,66 +222,59 @@ export function PageSpeedPage() {
               ))}
             </div>
           )}
-        </CardContent>
-      </Card>
+        </div>
 
-      {/* Core Web Vitals */}
-      <div>
-        <h2 className="mb-3 text-sm font-bold text-slate-800 dark:text-slate-100">
-          Core Web Vitals &amp; Chỉ số Tải trang (Mock Data)
-        </h2>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
+        {/* 5 Core Web Vitals Horizontal Strip */}
+        <div className="grid grid-cols-1 divide-y divide-slate-200 sm:grid-cols-2 lg:grid-cols-5 lg:divide-x lg:divide-y-0 dark:divide-slate-800">
           {report.vitals.map((v) => (
-            <Card key={v.key}>
-              <CardContent className="space-y-2 p-4">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-indigo-600 dark:text-indigo-400">
-                    {v.key}
-                  </span>
-                  <Badge
-                    variant={
-                      v.status === "Good"
-                        ? "success"
-                        : v.status === "Needs Improvement"
-                          ? "warning"
-                          : "error"
-                    }
-                  >
-                    {v.status}
-                  </Badge>
-                </div>
-                <p className="text-2xl font-bold text-slate-900 dark:text-white">{v.value}</p>
-                <p className="text-[11px] font-medium text-slate-600 dark:text-slate-300">
-                  {v.label}
-                </p>
-                <p className="text-[11px] text-slate-400">Ngưỡng chuẩn: {v.target}</p>
-              </CardContent>
-            </Card>
+            <div key={v.key} className="p-4">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-indigo-600 dark:text-indigo-400">
+                  {v.key}
+                </span>
+                <Badge
+                  variant={
+                    v.status === "Good"
+                      ? "success"
+                      : v.status === "Needs Improvement"
+                        ? "warning"
+                        : "error"
+                  }
+                >
+                  {v.status}
+                </Badge>
+              </div>
+              <p className="mt-1.5 text-2xl font-semibold text-slate-900 tabular-nums dark:text-white">
+                {v.value}
+              </p>
+              <p className="mt-1 text-[11px] font-medium text-slate-600 dark:text-slate-300">
+                {v.label}
+              </p>
+              <p className="mt-0.5 text-[11px] text-slate-400">Chuẩn: {v.target}</p>
+            </div>
           ))}
         </div>
-      </div>
+      </section>
 
-      {/* Bottom: Opportunities + History Chart */}
-      <div className="grid grid-cols-1 gap-5 xl:grid-cols-12">
-        <Card className="xl:col-span-7">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <Zap className="h-4 w-4 text-amber-500" />
+      {/* Unified Opportunities + Score History Split Panel */}
+      <section className="grid grid-cols-1 divide-y divide-slate-200 rounded-md border border-slate-200 bg-white xl:grid-cols-12 xl:divide-x xl:divide-y-0 dark:divide-slate-800 dark:border-slate-800 dark:bg-slate-900">
+        <div className="xl:col-span-7">
+          <div className="flex items-center gap-2 border-b border-slate-200 px-5 py-3.5 dark:border-slate-800">
+            <Zap className="h-4 w-4 text-amber-500" />
+            <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
               Opportunities (Đề xuất tối ưu mô phỏng)
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-2.5">
+            </h2>
+          </div>
+
+          <div className="divide-y divide-slate-100 dark:divide-slate-800">
             {report.opportunities.map((opp) => {
               const isOpen = expandedOpp === opp.id;
               return (
-                <div
-                  key={opp.id}
-                  className="rounded-xl border border-slate-200 dark:border-slate-800"
-                >
+                <div key={opp.id}>
                   <button
                     type="button"
                     onClick={() => setExpandedOpp(isOpen ? null : opp.id)}
-                    className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left text-xs"
+                    className="flex w-full items-center justify-between gap-3 px-5 py-3 text-left text-xs transition-colors hover:bg-slate-50/80 dark:hover:bg-slate-800/40"
                   >
                     <div className="flex items-center gap-2.5">
                       <Badge
@@ -291,41 +288,39 @@ export function PageSpeedPage() {
                       >
                         {opp.impact}
                       </Badge>
-                      <span className="font-semibold text-slate-800 dark:text-slate-100">
+                      <span className="font-medium text-slate-800 dark:text-slate-100">
                         {opp.title}
                       </span>
                     </div>
                     <div className="flex items-center gap-3">
-                      <span className="font-mono font-semibold text-emerald-600">
-                        Tiết kiệm ~{opp.savings}
+                      <span className="font-mono font-medium text-emerald-600 tabular-nums">
+                        ~{opp.savings}
                       </span>
                       {isOpen ? (
-                        <ChevronUp className="h-4 w-4 text-slate-400" />
+                        <ChevronUp className="h-3.5 w-3.5 text-slate-400" />
                       ) : (
-                        <ChevronDown className="h-4 w-4 text-slate-400" />
+                        <ChevronDown className="h-3.5 w-3.5 text-slate-400" />
                       )}
                     </div>
                   </button>
                   {isOpen && (
-                    <div className="border-t border-slate-100 bg-slate-50 px-4 py-3 text-xs text-slate-600 dark:border-slate-800 dark:bg-slate-800/50 dark:text-slate-300">
+                    <div className="border-t border-slate-100 bg-slate-50/80 px-5 py-2.5 text-xs text-slate-600 dark:border-slate-800 dark:bg-slate-800/40 dark:text-slate-300">
                       {opp.description}
                     </div>
                   )}
                 </div>
               );
             })}
-          </CardContent>
-        </Card>
+          </div>
+        </div>
 
-        <Card className="xl:col-span-5">
-          <CardHeader>
-            <CardTitle>Xu hướng điểm qua các lần đo (Mock)</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <EChartBox option={historyOption} height={265} />
-          </CardContent>
-        </Card>
-      </div>
+        <div className="p-5 xl:col-span-5">
+          <h2 className="mb-3 text-sm font-semibold text-slate-900 dark:text-slate-100">
+            Xu hướng điểm qua các lần đo (Mock)
+          </h2>
+          <EChartBox option={historyOption} height={240} />
+        </div>
+      </section>
     </div>
   );
 }

@@ -9,14 +9,14 @@ export function Card({
   className?: string;
 }) {
   return (
-    <div
+    <section
       className={cn(
-        "rounded-xl border border-slate-200/90 bg-white shadow-xs transition-colors dark:border-slate-800 dark:bg-slate-900",
+        "rounded-md border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900",
         className
       )}
     >
       {children}
-    </div>
+    </section>
   );
 }
 
@@ -30,7 +30,7 @@ export function CardHeader({
   return (
     <div
       className={cn(
-        "flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-4 dark:border-slate-800",
+        "flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-5 py-3.5 dark:border-slate-800",
         className
       )}
     >
@@ -49,7 +49,7 @@ export function CardTitle({
   return (
     <h3
       className={cn(
-        "text-base font-semibold text-slate-900 dark:text-slate-100",
+        "text-sm font-semibold tracking-tight text-slate-900 dark:text-slate-100",
         className
       )}
     >

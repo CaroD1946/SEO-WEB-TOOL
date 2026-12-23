@@ -15,16 +15,15 @@ import {
   ArrowUpRight,
   ArrowDownRight,
   Minus,
-  ExternalLink,
-  Activity,
+  ChevronRight,
 } from "lucide-react";
 import { useDemo } from "@/context/DemoContext";
 import { getPerformanceSeries } from "@/mock/projects";
 import type { OverviewIssue, TimeRange } from "@/types/seo";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 import { Modal } from "@/components/ui/Modal";
 import { DemoBanner } from "@/components/ui/DemoBanner";
+import { KpiStrip } from "@/components/ui/KpiStrip";
 import { EChartBox } from "@/components/charts/EChartBox";
 import { cn } from "@/utils/cn";
 
@@ -84,7 +83,7 @@ export function OverviewPage() {
           radius: "92%",
           progress: {
             show: true,
-            width: 14,
+            width: 12,
             roundCap: true,
             itemStyle: {
               color:
@@ -98,7 +97,7 @@ export function OverviewPage() {
           axisLine: {
             roundCap: true,
             lineStyle: {
-              width: 14,
+              width: 12,
               color: [[1, isDark ? "#1e293b" : "#e2e8f0"]],
             },
           },
@@ -110,12 +109,12 @@ export function OverviewPage() {
             valueAnimation: true,
             offsetCenter: [0, "5%"],
             fontSize: 28,
-            fontWeight: 700,
+            fontWeight: 600,
             color: isDark ? "#f8fafc" : "#0f172a",
             formatter: "{value}",
           },
           title: {
-            offsetCenter: [0, "40%"],
+            offsetCenter: [0, "42%"],
             fontSize: 11,
             color: isDark ? "#94a3b8" : "#64748b",
           },
@@ -136,9 +135,11 @@ export function OverviewPage() {
       },
       legend: {
         top: 0,
+        left: 0,
+        type: "scroll",
         textStyle: { color: isDark ? "#cbd5e1" : "#475569", fontSize: 12 },
       },
-      grid: { left: 48, right: 54, top: 48, bottom: 32 },
+      grid: { left: 48, right: 54, top: 52, bottom: 30 },
       xAxis: {
         type: "category",
         boundaryGap: false,
@@ -178,9 +179,9 @@ export function OverviewPage() {
           type: "line",
           smooth: true,
           symbol: "circle",
-          symbolSize: 6,
+          symbolSize: 5,
           itemStyle: { color: "#4f46e5" },
-          areaStyle: { color: "rgba(79, 70, 229, 0.12)" },
+          areaStyle: { color: "rgba(79, 70, 229, 0.09)" },
           data: perfPoints.map((p) => p.clicks),
         },
         {
@@ -198,7 +199,7 @@ export function OverviewPage() {
           yAxisIndex: 1,
           smooth: true,
           symbol: "diamond",
-          symbolSize: 6,
+          symbolSize: 5,
           itemStyle: { color: "#16a34a" },
           lineStyle: { type: "dashed", width: 2 },
           data: perfPoints.map((p) => p.avgPosition),
@@ -219,7 +220,7 @@ export function OverviewPage() {
       series: [
         {
           type: "pie",
-          radius: ["56%", "80%"],
+          radius: ["58%", "82%"],
           avoidLabelOverlap: true,
           label: { show: false },
           data: [
@@ -234,130 +235,130 @@ export function OverviewPage() {
     [issueCounts, isDark]
   );
 
+  const indexPct = Math.round(
+    (activeProject.indexedPages / Math.max(activeProject.totalPages, 1)) * 100
+  );
+
   return (
-    <div className="space-y-6">
-      <DemoBanner message="Trang tổng quan sử dụng dữ liệu mô phỏng (Mock Data) cục bộ cho mục đích trình bày giao diện với người hướng dẫn — không kết nối Google Search Console hay PageSpeed API." />
+    <div className="space-y-7">
+      {/* Page Title Row */}
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <div className="flex items-center gap-2">
+            <h1 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-white">
+              {activeProject.domain}
+            </h1>
+            <Badge
+              variant={
+                activeProject.status === "Healthy"
+                  ? "success"
+                  : activeProject.status === "Needs Attention"
+                    ? "warning"
+                    : "error"
+              }
+            >
+              {activeProject.status}
+            </Badge>
+          </div>
+          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+            {activeProject.name} • Kiểm tra gần nhất: {activeProject.lastAudit} (Dữ liệu mô phỏng)
+          </p>
+        </div>
 
-      {/* Top Row: Website Overview Header + Gauge + 6 KPI Metrics */}
-      <div className="grid grid-cols-1 gap-5 xl:grid-cols-12">
-        <Card className="xl:col-span-4">
-          <CardContent className="flex h-full flex-col justify-between gap-4">
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <div className="flex items-center gap-2">
-                  <Badge variant="primary">Website đang chọn</Badge>
-                  <Badge variant="demo">DEMO</Badge>
-                </div>
-                <h1 className="mt-2.5 text-xl font-bold text-slate-900 dark:text-slate-100">
-                  {activeProject.domain}
-                </h1>
-                <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                  {activeProject.name} • Audit gần nhất: {activeProject.lastAudit}
-                </p>
-              </div>
-              <Badge
-                variant={
-                  activeProject.status === "Healthy"
-                    ? "success"
-                    : activeProject.status === "Needs Attention"
-                      ? "warning"
-                      : "error"
-                }
-              >
-                {activeProject.status}
-              </Badge>
-            </div>
-
-            <div className="mx-auto w-full max-w-[240px]">
-              <EChartBox option={gaugeOption} height={175} />
-            </div>
-
-            <div className="flex items-center justify-between rounded-lg bg-slate-50 px-3.5 py-2 text-xs dark:bg-slate-800/60">
-              <span className="text-slate-500 dark:text-slate-400">
-                Tổng URL đã thu thập (Mock)
-              </span>
-              <span className="font-semibold text-slate-900 dark:text-slate-100">
-                {activeProject.crawledUrls.toLocaleString("vi-VN")} URLs
-              </span>
-            </div>
-          </CardContent>
-        </Card>
-
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:col-span-8">
-          <KpiCard
-            title="Organic Clicks"
-            value={activeProject.organicClicks.toLocaleString("vi-VN")}
-            delta="+12.4% (Mock)"
-            positive
-            icon={MousePointerClick}
-            sub="Lưu lượng tìm kiếm mô phỏng"
-          />
-          <KpiCard
-            title="Organic Impressions"
-            value={activeProject.organicImpressions.toLocaleString("vi-VN")}
-            delta="+8.7% (Mock)"
-            positive
-            icon={Eye}
-            sub="Lượt hiển thị trên SERP mẫu"
-          />
-          <KpiCard
-            title="Average Position"
-            value={`#${activeProject.avgPosition}`}
-            delta="Cải thiện 1.3 bậc"
-            positive
-            icon={Target}
-            sub="Vị trí trung bình các từ khóa"
-          />
-          <KpiCard
-            title="Total Keywords"
-            value={String(activeProject.totalKeywords)}
-            delta="Đang theo dõi (Mock)"
-            positive
-            icon={Hash}
-            sub="Từ khóa mục tiêu của dự án"
-            onClick={() => navigate("/rank-tracker")}
-          />
-          <KpiCard
-            title="Indexed Pages"
-            value={`${activeProject.indexedPages} / ${activeProject.totalPages}`}
-            delta={`${Math.round((activeProject.indexedPages / Math.max(activeProject.totalPages, 1)) * 100)}% lập chỉ mục`}
-            positive={activeProject.indexedPages / Math.max(activeProject.totalPages, 1) >= 0.8}
-            icon={DatabaseZap}
-            sub="Tình trạng Index giả lập"
-            onClick={() => navigate("/index-checker")}
-          />
-          <KpiCard
-            title="Total Crawled URLs"
-            value={activeProject.crawledUrls.toLocaleString("vi-VN")}
-            delta={`${issueCounts.critical} lỗi nghiêm trọng`}
-            positive={issueCounts.critical === 0}
-            icon={Globe2}
-            sub="Thu thập kỹ thuật (Mock Crawl)"
-            onClick={() => navigate("/technical-audit")}
-          />
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => navigate("/projects")}
+            className="rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+          >
+            Quản lý Projects
+          </button>
+          <button
+            type="button"
+            onClick={() => navigate("/reports")}
+            className="rounded-md bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-indigo-700"
+          >
+            Xem báo cáo SEO
+          </button>
         </div>
       </div>
 
-      {/* Middle Row: Performance Chart + SEO Issues Summary */}
-      <div className="grid grid-cols-1 gap-5 xl:grid-cols-12">
-        <Card className="xl:col-span-8">
-          <CardHeader>
+      <DemoBanner message="Trang tổng quan hiển thị Mock Data cục bộ cho mục đích trình bày giao diện với người hướng dẫn — không kết nối Google Search Console hay PageSpeed API." />
+
+      {/* Unified Horizontal KPI Strip (Divided by hairlines, zero separate cards) */}
+      <KpiStrip
+        items={[
+          {
+            label: "Organic Clicks",
+            value: activeProject.organicClicks.toLocaleString("vi-VN"),
+            trend: "+12.4% (Mock)",
+            trendTone: "positive",
+            icon: MousePointerClick,
+          },
+          {
+            label: "Impressions",
+            value: activeProject.organicImpressions.toLocaleString("vi-VN"),
+            trend: "+8.7% (Mock)",
+            trendTone: "positive",
+            icon: Eye,
+          },
+          {
+            label: "Avg Position",
+            value: `#${activeProject.avgPosition}`,
+            trend: "+1.3 bậc",
+            trendTone: "positive",
+            icon: Target,
+          },
+          {
+            label: "Total Keywords",
+            value: activeProject.totalKeywords,
+            trend: "Rank Tracker",
+            trendTone: "neutral",
+            icon: Hash,
+            onClick: () => navigate("/rank-tracker"),
+          },
+          {
+            label: "Indexed Pages",
+            value: `${activeProject.indexedPages}/${activeProject.totalPages}`,
+            trend: `${indexPct}% lập chỉ mục`,
+            trendTone: indexPct >= 80 ? "positive" : "warning",
+            icon: DatabaseZap,
+            onClick: () => navigate("/index-checker"),
+          },
+          {
+            label: "Crawled URLs",
+            value: activeProject.crawledUrls.toLocaleString("vi-VN"),
+            trend: `${issueCounts.critical} critical`,
+            trendTone: issueCounts.critical === 0 ? "positive" : "negative",
+            icon: Globe2,
+            onClick: () => navigate("/technical-audit"),
+          },
+        ]}
+      />
+
+      {/* Unified Performance & Health Workspace (Single flat container divided vertically) */}
+      <section className="grid grid-cols-1 divide-y divide-slate-200 rounded-md border border-slate-200 bg-white lg:grid-cols-12 lg:divide-x lg:divide-y-0 dark:divide-slate-800 dark:border-slate-800 dark:bg-slate-900">
+        <div className="p-5 lg:col-span-9">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
             <div>
-              <CardTitle>SEO Performance Trend (Mock Data)</CardTitle>
+              <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                SEO Performance Trend (Mock Data)
+              </h2>
               <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                Biểu đồ mô phỏng Organic Clicks, Impressions và Average Position theo mốc thời gian
+                Biến động Organic Clicks, Impressions và Average Position theo khoảng thời gian
               </p>
             </div>
-            <div className="flex items-center gap-1 rounded-xl bg-slate-100 p-1 dark:bg-slate-800">
+
+            <div className="inline-flex rounded-md border border-slate-200 bg-slate-50 p-0.5 dark:border-slate-700 dark:bg-slate-800">
               {TIME_RANGES.map((t) => (
                 <button
                   key={t.key}
                   type="button"
                   onClick={() => setRange(t.key)}
                   className={cn(
-                    "rounded-lg px-3 py-1 text-xs font-semibold transition-all",
+                    "rounded px-2.5 py-1 text-xs font-medium transition-colors",
                     range === t.key
-                      ? "bg-white text-indigo-600 shadow-xs dark:bg-slate-900 dark:text-indigo-400"
+                      ? "bg-white text-indigo-600 shadow-2xs dark:bg-slate-900 dark:text-indigo-400"
                       : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200"
                   )}
                 >
@@ -365,232 +366,283 @@ export function OverviewPage() {
                 </button>
               ))}
             </div>
-          </CardHeader>
-          <CardContent>
-            <EChartBox option={performanceOption} height={295} />
-          </CardContent>
-        </Card>
+          </div>
 
-        <Card className="xl:col-span-4">
-          <CardHeader>
+          <EChartBox option={performanceOption} height={285} />
+        </div>
+
+        <div className="flex flex-col justify-between p-5 lg:col-span-3">
+          <div>
+            <div className="flex items-center justify-between">
+              <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                SEO Health Score
+              </h2>
+              <Badge variant="demo">MOCK</Badge>
+            </div>
+            <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+              Tổng hợp kỹ thuật &amp; nội dung
+            </p>
+          </div>
+
+          <div className="my-2">
+            <EChartBox option={gaugeOption} height={185} />
+          </div>
+
+          <div className="divide-y divide-slate-100 border-t border-slate-200 pt-2 text-xs dark:divide-slate-800 dark:border-slate-800">
+            <div className="flex items-center justify-between py-1.5">
+              <span className="text-slate-500">Tổng URLs crawl</span>
+              <span className="font-semibold text-slate-900 dark:text-white">
+                {activeProject.crawledUrls}
+              </span>
+            </div>
+            <div className="flex items-center justify-between py-1.5">
+              <span className="text-slate-500">Tỷ lệ lập chỉ mục</span>
+              <span className="font-semibold text-emerald-600">{indexPct}%</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Unified SEO Issues & Recent Activities (Flat split panel with classified list rows) */}
+      <section className="grid grid-cols-1 divide-y divide-slate-200 rounded-md border border-slate-200 bg-white xl:grid-cols-12 xl:divide-x xl:divide-y-0 dark:divide-slate-800 dark:border-slate-800 dark:bg-slate-900">
+        {/* SEO Issues Classified List */}
+        <div className="xl:col-span-7">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-5 py-3.5 dark:border-slate-800">
             <div>
-              <CardTitle>SEO Issues Overview</CardTitle>
+              <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                SEO Issues Classification
+              </h2>
               <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                Phân bổ lỗi theo mức độ ưu tiên
+                Phân loại vấn đề kỹ thuật &amp; nội dung theo mức độ ưu tiên
               </p>
             </div>
             <button
               type="button"
               onClick={() => navigate("/technical-audit")}
-              className="text-xs font-semibold text-indigo-600 hover:underline dark:text-indigo-400"
+              className="text-xs font-medium text-indigo-600 hover:underline dark:text-indigo-400"
             >
               Mở Technical Audit →
             </button>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="flex items-center gap-4">
-              <div className="w-32 shrink-0">
-                <EChartBox option={issuesDonutOption} height={124} />
-              </div>
-              <div className="grid flex-1 grid-cols-2 gap-2 text-xs">
-                <div className="rounded-lg border border-rose-200 bg-rose-50/70 p-2 dark:border-rose-900/60 dark:bg-rose-950/30">
-                  <div className="flex items-center gap-1 font-semibold text-rose-700 dark:text-rose-300">
-                    <AlertOctagon className="h-3.5 w-3.5" /> Critical
-                  </div>
-                  <p className="mt-0.5 text-lg font-bold text-slate-900 dark:text-white">
+          </div>
+
+          {/* Summary Bar + Donut */}
+          <div className="flex flex-wrap items-center gap-6 border-b border-slate-200 px-5 py-3.5 dark:border-slate-800">
+            <div className="w-24 shrink-0">
+              <EChartBox option={issuesDonutOption} height={92} />
+            </div>
+            <div className="grid flex-1 grid-cols-2 gap-x-6 gap-y-2 text-xs sm:grid-cols-4">
+              <div className="flex items-center gap-2">
+                <AlertOctagon className="h-4 w-4 text-rose-600" />
+                <div>
+                  <p className="text-[11px] text-slate-500">Critical</p>
+                  <p className="text-base font-semibold text-slate-900 dark:text-white">
                     {issueCounts.critical}
                   </p>
                 </div>
-                <div className="rounded-lg border border-amber-200 bg-amber-50/70 p-2 dark:border-amber-900/60 dark:bg-amber-950/30">
-                  <div className="flex items-center gap-1 font-semibold text-amber-700 dark:text-amber-300">
-                    <AlertTriangle className="h-3.5 w-3.5" /> Warnings
-                  </div>
-                  <p className="mt-0.5 text-lg font-bold text-slate-900 dark:text-white">
+              </div>
+              <div className="flex items-center gap-2">
+                <AlertTriangle className="h-4 w-4 text-amber-600" />
+                <div>
+                  <p className="text-[11px] text-slate-500">Warnings</p>
+                  <p className="text-base font-semibold text-slate-900 dark:text-white">
                     {issueCounts.warnings}
                   </p>
                 </div>
-                <div className="rounded-lg border border-sky-200 bg-sky-50/70 p-2 dark:border-sky-900/60 dark:bg-sky-950/30">
-                  <div className="flex items-center gap-1 font-semibold text-sky-700 dark:text-sky-300">
-                    <Info className="h-3.5 w-3.5" /> Notices
-                  </div>
-                  <p className="mt-0.5 text-lg font-bold text-slate-900 dark:text-white">
+              </div>
+              <div className="flex items-center gap-2">
+                <Info className="h-4 w-4 text-sky-600" />
+                <div>
+                  <p className="text-[11px] text-slate-500">Notices</p>
+                  <p className="text-base font-semibold text-slate-900 dark:text-white">
                     {issueCounts.notices}
                   </p>
                 </div>
-                <div className="rounded-lg border border-emerald-200 bg-emerald-50/70 p-2 dark:border-emerald-900/60 dark:bg-emerald-950/30">
-                  <div className="flex items-center gap-1 font-semibold text-emerald-700 dark:text-emerald-300">
-                    <CheckCircle2 className="h-3.5 w-3.5" /> Passed
-                  </div>
-                  <p className="mt-0.5 text-lg font-bold text-slate-900 dark:text-white">
+              </div>
+              <div className="flex items-center gap-2">
+                <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+                <div>
+                  <p className="text-[11px] text-slate-500">Passed</p>
+                  <p className="text-base font-semibold text-slate-900 dark:text-white">
                     {issueCounts.passed}
                   </p>
                 </div>
               </div>
             </div>
+          </div>
 
-            <div className="space-y-2">
-              {projectIssues.length === 0 ? (
-                <p className="rounded-lg border border-dashed border-slate-200 py-5 text-center text-xs text-slate-500 dark:border-slate-700">
-                  Chưa có lỗi mẫu cho dự án mới tạo này.
-                </p>
-              ) : (
-                projectIssues.slice(0, 4).map((iss) => (
+          {/* Flat Classified Issue Rows */}
+          <div className="divide-y divide-slate-100 dark:divide-slate-800">
+            {projectIssues.length === 0 ? (
+              <p className="px-5 py-8 text-center text-xs text-slate-500">
+                Chưa có lỗi mẫu cho dự án mới tạo này.
+              </p>
+            ) : (
+              projectIssues.map((iss) => {
+                const SevIcon =
+                  iss.severity === "critical"
+                    ? AlertOctagon
+                    : iss.severity === "warning"
+                      ? AlertTriangle
+                      : Info;
+                const sevColor =
+                  iss.severity === "critical"
+                    ? "text-rose-600"
+                    : iss.severity === "warning"
+                      ? "text-amber-600"
+                      : "text-sky-600";
+
+                return (
                   <div
                     key={iss.id}
-                    className="flex items-start justify-between gap-2 rounded-xl border border-slate-100 bg-slate-50/70 p-3 dark:border-slate-800 dark:bg-slate-800/40"
+                    className="flex items-center justify-between gap-3 px-5 py-3 transition-colors hover:bg-slate-50/80 dark:hover:bg-slate-800/40"
                   >
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1.5">
-                        <Badge
-                          variant={
-                            iss.severity === "critical"
-                              ? "error"
-                              : iss.severity === "warning"
-                                ? "warning"
-                                : "info"
-                          }
-                        >
-                          {iss.severity.toUpperCase()}
-                        </Badge>
-                        <span className="text-[11px] font-medium text-slate-500">
-                          {iss.affectedUrls} URLs
-                        </span>
+                    <div className="flex min-w-0 items-center gap-3">
+                      <SevIcon className={cn("h-4 w-4 shrink-0", sevColor)} />
+                      <div className="min-w-0">
+                        <p className="truncate text-xs font-medium text-slate-900 dark:text-slate-100">
+                          {iss.title}
+                        </p>
+                        <p className="text-[11px] text-slate-500">
+                          {iss.category} • {iss.affectedUrls} URLs ảnh hưởng
+                        </p>
                       </div>
-                      <p className="mt-1 line-clamp-1 text-xs font-semibold text-slate-800 dark:text-slate-100">
-                        {iss.title}
-                      </p>
                     </div>
                     <button
                       type="button"
                       onClick={() => setSelectedIssue(iss)}
-                      className="shrink-0 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-indigo-600 transition-colors hover:bg-indigo-50 dark:border-slate-700 dark:bg-slate-900 dark:text-indigo-400"
+                      className="inline-flex shrink-0 items-center gap-1 rounded border border-slate-200 px-2.5 py-1 text-[11px] font-medium text-indigo-600 transition-colors hover:bg-indigo-50 dark:border-slate-700 dark:text-indigo-400 dark:hover:bg-indigo-950/40"
                     >
-                      View Details
+                      View Details <ChevronRight className="h-3 w-3" />
                     </button>
                   </div>
-                ))
-              )}
-            </div>
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* Bottom Row: Keyword Overview Table + Recent Activities */}
-      <div className="grid grid-cols-1 gap-5 xl:grid-cols-12">
-        <Card className="xl:col-span-8">
-          <CardHeader>
-            <div>
-              <CardTitle>Keyword Overview (Sample Tracked Keywords)</CardTitle>
-              <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                Bảng từ khóa theo dõi minh họa (bao gồm bộ dữ liệu chuẩn Demo)
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => navigate("/rank-tracker")}
-              className="inline-flex items-center gap-1 rounded-lg bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 dark:bg-indigo-950/60 dark:text-indigo-300"
-            >
-              Xem tất cả từ khóa <ExternalLink className="h-3.5 w-3.5" />
-            </button>
-          </CardHeader>
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead className="border-b border-slate-100 bg-slate-50/80 text-xs font-semibold text-slate-500 uppercase dark:border-slate-800 dark:bg-slate-800/60 dark:text-slate-400">
-                <tr>
-                  <th className="px-5 py-3">Keyword</th>
-                  <th className="px-4 py-3 text-right">Position</th>
-                  <th className="px-4 py-3 text-right">Previous</th>
-                  <th className="px-4 py-3 text-right">Change</th>
-                  <th className="px-4 py-3 text-right">Search Volume</th>
-                  <th className="px-5 py-3">URL</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                {projectKeywords.map((kw) => {
-                  const change = kw.previousPosition - kw.position;
-                  return (
-                    <tr
-                      key={kw.id}
-                      className="transition-colors hover:bg-slate-50/80 dark:hover:bg-slate-800/40"
-                    >
-                      <td className="px-5 py-3 font-semibold text-slate-900 dark:text-slate-100">
-                        {kw.keyword}
-                      </td>
-                      <td className="px-4 py-3 text-right font-bold text-indigo-600 dark:text-indigo-400">
-                        {kw.position}
-                      </td>
-                      <td className="px-4 py-3 text-right text-slate-500 dark:text-slate-400">
-                        {kw.previousPosition}
-                      </td>
-                      <td className="px-4 py-3 text-right">
-                        {change > 0 ? (
-                          <span className="inline-flex items-center gap-0.5 rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
-                            <ArrowUpRight className="h-3.5 w-3.5" />+{change}
-                          </span>
-                        ) : change < 0 ? (
-                          <span className="inline-flex items-center gap-0.5 rounded-full bg-rose-50 px-2 py-0.5 text-xs font-semibold text-rose-700 dark:bg-rose-950/60 dark:text-rose-300">
-                            <ArrowDownRight className="h-3.5 w-3.5" />
-                            {change}
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-0.5 rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-400">
-                            <Minus className="h-3.5 w-3.5" />0
-                          </span>
-                        )}
-                      </td>
-                      <td className="px-4 py-3 text-right font-medium text-slate-700 dark:text-slate-300">
-                        {kw.searchVolume.toLocaleString("vi-VN")}
-                      </td>
-                      <td className="px-5 py-3 font-mono text-xs text-slate-500 dark:text-slate-400">
-                        {kw.rankingUrl}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+                );
+              })
+            )}
           </div>
-        </Card>
+        </div>
 
-        <Card className="xl:col-span-4">
-          <CardHeader>
+        {/* Recent Activities Flat Feed */}
+        <div className="xl:col-span-5">
+          <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3.5 dark:border-slate-800">
             <div>
-              <CardTitle>Recent Activities</CardTitle>
+              <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                Recent Activities
+              </h2>
               <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                Nhật ký hoạt động minh họa (Mock Log)
+                Nhật ký hoạt động gần đây (Mock Log)
               </p>
             </div>
-            <Activity className="h-4 w-4 text-indigo-500" />
-          </CardHeader>
-          <CardContent>
-            <div className="space-y-3.5">
-              {projectActivities.map((act) => (
-                <div key={act.id} className="flex items-start gap-3">
-                  <span
-                    className={cn(
-                      "mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full",
-                      act.status === "success"
-                        ? "bg-emerald-500"
-                        : act.status === "warning"
-                          ? "bg-amber-500"
-                          : "bg-indigo-500"
-                    )}
-                  />
-                  <div className="min-w-0 flex-1">
+          </div>
+          <div className="divide-y divide-slate-100 dark:divide-slate-800">
+            {projectActivities.map((act) => (
+              <div key={act.id} className="flex items-start gap-3 px-5 py-3.5">
+                <span
+                  className={cn(
+                    "mt-1.5 h-2 w-2 shrink-0 rounded-full",
+                    act.status === "success"
+                      ? "bg-emerald-500"
+                      : act.status === "warning"
+                        ? "bg-amber-500"
+                        : "bg-indigo-500"
+                  )}
+                />
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center justify-between gap-2">
                     <p className="text-xs font-semibold text-slate-900 dark:text-slate-100">
                       {act.type}
                     </p>
-                    <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-400">
-                      {act.message}
-                    </p>
-                    <p className="mt-1 text-[11px] text-slate-400">{act.timestamp}</p>
+                    <span className="shrink-0 text-[11px] text-slate-400">
+                      {act.timestamp}
+                    </span>
                   </div>
+                  <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-400">
+                    {act.message}
+                  </p>
                 </div>
-              ))}
-            </div>
-          </CardContent>
-        </Card>
-      </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* Wide Flat Keyword Overview Table */}
+      <section className="overflow-hidden rounded-md border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-5 py-3.5 dark:border-slate-800">
+          <div>
+            <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+              Keyword Overview (Sample Tracked Keywords)
+            </h2>
+            <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+              Danh sách từ khóa đang theo dõi (Mock Data)
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => navigate("/rank-tracker")}
+            className="rounded-md border border-slate-200 px-3 py-1.5 text-xs font-medium text-indigo-600 transition-colors hover:bg-indigo-50 dark:border-slate-700 dark:text-indigo-400 dark:hover:bg-indigo-950/40"
+          >
+            Xem tất cả từ khóa →
+          </button>
+        </div>
+
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <thead className="border-b border-slate-200 bg-slate-50/80 text-[11px] font-semibold text-slate-500 uppercase dark:border-slate-800 dark:bg-slate-800/50 dark:text-slate-400">
+              <tr>
+                <th className="px-5 py-2.5">Keyword</th>
+                <th className="px-4 py-2.5 text-right">Position</th>
+                <th className="px-4 py-2.5 text-right">Previous</th>
+                <th className="px-4 py-2.5 text-right">Change</th>
+                <th className="px-4 py-2.5 text-right">Search Volume</th>
+                <th className="px-5 py-2.5">URL</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+              {projectKeywords.map((kw) => {
+                const change = kw.previousPosition - kw.position;
+                return (
+                  <tr
+                    key={kw.id}
+                    className="transition-colors hover:bg-slate-50/80 dark:hover:bg-slate-800/40"
+                  >
+                    <td className="px-5 py-2.5 font-medium text-slate-900 dark:text-slate-100">
+                      {kw.keyword}
+                    </td>
+                    <td className="px-4 py-2.5 text-right font-semibold text-indigo-600 tabular-nums dark:text-indigo-400">
+                      {kw.position}
+                    </td>
+                    <td className="px-4 py-2.5 text-right text-slate-500 tabular-nums dark:text-slate-400">
+                      {kw.previousPosition}
+                    </td>
+                    <td className="px-4 py-2.5 text-right tabular-nums">
+                      {change > 0 ? (
+                        <span className="inline-flex items-center gap-0.5 text-xs font-medium text-emerald-600 dark:text-emerald-400">
+                          <ArrowUpRight className="h-3.5 w-3.5" />+{change}
+                        </span>
+                      ) : change < 0 ? (
+                        <span className="inline-flex items-center gap-0.5 text-xs font-medium text-rose-600 dark:text-rose-400">
+                          <ArrowDownRight className="h-3.5 w-3.5" />
+                          {change}
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-0.5 text-xs text-slate-400">
+                          <Minus className="h-3.5 w-3.5" />0
+                        </span>
+                      )}
+                    </td>
+                    <td className="px-4 py-2.5 text-right text-slate-700 tabular-nums dark:text-slate-300">
+                      {kw.searchVolume.toLocaleString("vi-VN")}
+                    </td>
+                    <td className="px-5 py-2.5 font-mono text-xs text-slate-500 dark:text-slate-400">
+                      {kw.rankingUrl}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </section>
 
       {/* Issue Details Modal */}
       <Modal
@@ -625,7 +677,7 @@ export function OverviewPage() {
                 {selectedIssue.description}
               </p>
             </div>
-            <div className="rounded-xl border border-indigo-200 bg-indigo-50/70 p-3.5 dark:border-indigo-900 dark:bg-indigo-950/40">
+            <div className="rounded-md border border-indigo-200 bg-indigo-50/70 p-3 dark:border-indigo-900 dark:bg-indigo-950/40">
               <p className="text-xs font-semibold text-indigo-800 uppercase dark:text-indigo-300">
                 Đề xuất khắc phục
               </p>
@@ -637,11 +689,11 @@ export function OverviewPage() {
               <p className="text-xs font-semibold text-slate-500 uppercase">
                 URL mẫu bị ảnh hưởng
               </p>
-              <ul className="mt-1.5 space-y-1">
+              <ul className="mt-1.5 divide-y divide-slate-200 rounded-md border border-slate-200 dark:divide-slate-800 dark:border-slate-700">
                 {selectedIssue.sampleUrls.map((u) => (
                   <li
                     key={u}
-                    className="rounded-lg bg-slate-100 px-3 py-1.5 font-mono text-xs text-slate-700 dark:bg-slate-800 dark:text-slate-300"
+                    className="px-3 py-1.5 font-mono text-xs text-slate-700 dark:text-slate-300"
                   >
                     {u}
                   </li>
@@ -651,59 +703,6 @@ export function OverviewPage() {
           </div>
         )}
       </Modal>
-    </div>
-  );
-}
-
-function KpiCard({
-  title,
-  value,
-  delta,
-  positive,
-  sub,
-  icon: Icon,
-  onClick,
-}: {
-  title: string;
-  value: string;
-  delta: string;
-  positive: boolean;
-  sub: string;
-  icon: React.ComponentType<{ className?: string }>;
-  onClick?: () => void;
-}) {
-  return (
-    <div
-      onClick={onClick}
-      className={cn(
-        "rounded-xl border border-slate-200/90 bg-white p-4 shadow-xs transition-all dark:border-slate-800 dark:bg-slate-900",
-        onClick && "cursor-pointer hover:border-indigo-300 hover:shadow-sm dark:hover:border-indigo-700"
-      )}
-    >
-      <div className="flex items-start justify-between gap-2">
-        <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-          {title}
-        </span>
-        <div className="rounded-lg bg-indigo-50 p-2 text-indigo-600 dark:bg-indigo-950/60 dark:text-indigo-400">
-          <Icon className="h-4 w-4" />
-        </div>
-      </div>
-      <p className="mt-2 text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
-        {value}
-      </p>
-      <div className="mt-2 flex items-center justify-between gap-2">
-        <span
-          className={cn(
-            "text-xs font-semibold",
-            positive
-              ? "text-emerald-600 dark:text-emerald-400"
-              : "text-amber-600 dark:text-amber-400"
-          )}
-        >
-          {delta}
-        </span>
-        <span className="truncate text-[11px] text-slate-400">{sub}</span>
-      </div>
     </div>
   );
 }

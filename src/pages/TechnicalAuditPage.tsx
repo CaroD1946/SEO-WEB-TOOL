@@ -3,10 +3,10 @@ import type { EChartsOption } from "echarts";
 import { Play, Loader2, Search, Eye, ShieldAlert } from "lucide-react";
 import { useDemo } from "@/context/DemoContext";
 import type { TechnicalCheckGroup, TechnicalIssueItem } from "@/types/seo";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 import { Modal } from "@/components/ui/Modal";
 import { DemoBanner } from "@/components/ui/DemoBanner";
+import { KpiStrip } from "@/components/ui/KpiStrip";
 import { EChartBox } from "@/components/charts/EChartBox";
 
 const CHECK_GROUPS: TechnicalCheckGroup[] = [
@@ -73,7 +73,7 @@ export function TechnicalAuditPage() {
     );
     return {
       tooltip: { trigger: "axis" },
-      grid: { left: 150, right: 20, top: 12, bottom: 24 },
+      grid: { left: 150, right: 20, top: 10, bottom: 24 },
       xAxis: {
         type: "value",
         minInterval: 1,
@@ -87,8 +87,8 @@ export function TechnicalAuditPage() {
       series: [
         {
           type: "bar",
-          barWidth: 14,
-          itemStyle: { color: "#4f46e5", borderRadius: [0, 6, 6, 0] },
+          barWidth: 13,
+          itemStyle: { color: "#4f46e5", borderRadius: [0, 4, 4, 0] },
           data: counts,
         },
       ],
@@ -128,15 +128,13 @@ export function TechnicalAuditPage() {
   };
 
   return (
-    <div className="space-y-5">
-      <DemoBanner message="Mô phỏng quá trình thu thập dữ liệu (Website Crawler) và kiểm tra 10 nhóm lỗi Technical SEO bằng Mock Data." />
-
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold text-slate-900 dark:text-white">
+          <h1 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-white">
             Technical SEO Audit
           </h1>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
+          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
             Dự án: <strong>{activeProject.domain}</strong> • 10 nhóm kiểm tra kỹ thuật chuẩn SEO
           </p>
         </div>
@@ -145,27 +143,29 @@ export function TechnicalAuditPage() {
           type="button"
           onClick={handleStartAudit}
           disabled={auditing}
-          className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-60"
+          className="inline-flex items-center gap-1.5 rounded-md bg-indigo-600 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-indigo-700 disabled:opacity-60"
         >
           {auditing ? (
             <>
-              <Loader2 className="h-4 w-4 animate-spin" /> Đang quét mô phỏng ({progress}%)...
+              <Loader2 className="h-3.5 w-3.5 animate-spin" /> Đang quét mô phỏng ({progress}%)...
             </>
           ) : (
             <>
-              <Play className="h-4 w-4" /> Start Audit
+              <Play className="h-3.5 w-3.5" /> Start Audit
             </>
           )}
         </button>
       </div>
 
+      <DemoBanner message="Mô phỏng quá trình thu thập dữ liệu (Website Crawler) và kiểm tra 10 nhóm lỗi Technical SEO bằng Mock Data." />
+
       {auditing && (
-        <div className="rounded-xl border border-indigo-200 bg-indigo-50/70 p-3.5 dark:border-indigo-900 dark:bg-indigo-950/40">
-          <div className="mb-1.5 flex justify-between text-xs font-semibold text-indigo-800 dark:text-indigo-200">
+        <div className="rounded-md border border-indigo-200 bg-indigo-50/70 p-3 dark:border-indigo-900 dark:bg-indigo-950/40">
+          <div className="mb-1.5 flex justify-between text-xs font-medium text-indigo-800 dark:text-indigo-200">
             <span>Đang mô phỏng tiến trình Crawler HTTP Status, Robots.txt, Canonical...</span>
             <span>{progress}%</span>
           </div>
-          <div className="h-2 w-full overflow-hidden rounded-full bg-indigo-100 dark:bg-slate-800">
+          <div className="h-1.5 w-full overflow-hidden rounded-full bg-indigo-100 dark:bg-slate-800">
             <div
               className="h-full rounded-full bg-indigo-600 transition-all duration-300"
               style={{ width: `${progress}%` }}
@@ -174,63 +174,41 @@ export function TechnicalAuditPage() {
         </div>
       )}
 
-      {/* Summary Cards */}
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <Card>
-          <CardContent className="p-4">
-            <p className="text-xs font-semibold text-slate-500">Total URLs</p>
-            <p className="mt-1 text-2xl font-bold">{summary.totalUrls}</p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-4">
-            <p className="text-xs font-semibold text-slate-500">Issues Found</p>
-            <p className="mt-1 text-2xl font-bold text-indigo-600">{summary.issuesFound}</p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-4">
-            <p className="text-xs font-semibold text-slate-500">Critical Issues</p>
-            <p className="mt-1 text-2xl font-bold text-rose-600">{summary.critical}</p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-4">
-            <p className="text-xs font-semibold text-slate-500">Warnings</p>
-            <p className="mt-1 text-2xl font-bold text-amber-600">{summary.warnings}</p>
-          </CardContent>
-        </Card>
-      </div>
+      <KpiStrip
+        items={[
+          { label: "Total URLs", value: summary.totalUrls, trend: "Giới hạn Mock Crawl", trendTone: "neutral" },
+          { label: "Issues Found", value: summary.issuesFound, trend: "Tổng vấn đề phát hiện", trendTone: "neutral" },
+          { label: "Critical Issues", value: summary.critical, trend: "Ưu tiên xử lý ngay", trendTone: "negative" },
+          { label: "Warnings", value: summary.warnings, trend: "Cần tối ưu thêm", trendTone: "warning" },
+        ]}
+      />
 
-      {/* Distribution Chart + Quick Group Pills */}
-      <Card>
-        <CardHeader>
-          <CardTitle>Phân bổ lỗi theo 10 nhóm kiểm tra Technical SEO</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <EChartBox option={barOption} height={270} />
-        </CardContent>
-      </Card>
+      {/* Unified Chart + Filterable Table Section */}
+      <section className="overflow-hidden rounded-md border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
+        <div className="border-b border-slate-200 p-5 dark:border-slate-800">
+          <h2 className="mb-3 text-sm font-semibold text-slate-900 dark:text-slate-100">
+            Phân bổ lỗi theo 10 nhóm kiểm tra Technical SEO
+          </h2>
+          <EChartBox option={barOption} height={250} />
+        </div>
 
-      {/* Issues Table */}
-      <Card>
-        <CardHeader>
-          <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-5 py-3 dark:border-slate-800">
+          <div className="flex flex-wrap items-center gap-2">
             <div className="relative">
-              <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
               <input
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Tìm URL hoặc tiêu đề lỗi..."
-                className="w-56 rounded-xl border border-slate-200 bg-slate-50 py-1.5 pr-3 pl-9 text-xs outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-800"
+                className="w-56 rounded-md border border-slate-200 bg-slate-50/70 py-1.5 pr-3 pl-8 text-xs outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-800"
               />
             </div>
 
             <select
               value={groupFilter}
               onChange={(e) => setGroupFilter(e.target.value)}
-              className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-800"
+              className="rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-800"
             >
               <option value="ALL">Tất cả 10 nhóm kiểm tra</option>
               {CHECK_GROUPS.map((g) => (
@@ -243,7 +221,7 @@ export function TechnicalAuditPage() {
             <select
               value={severityFilter}
               onChange={(e) => setSeverityFilter(e.target.value)}
-              className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-800"
+              className="rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-800"
             >
               <option value="ALL">Mọi mức độ</option>
               <option value="critical">Critical</option>
@@ -252,18 +230,18 @@ export function TechnicalAuditPage() {
             </select>
           </div>
           <span className="text-xs text-slate-500">{filtered.length} kết quả</span>
-        </CardHeader>
+        </div>
 
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
-            <thead className="border-b border-slate-100 bg-slate-50 text-xs font-semibold text-slate-500 uppercase dark:border-slate-800 dark:bg-slate-800/60">
+            <thead className="sticky top-0 border-b border-slate-200 bg-slate-50/90 text-[11px] font-semibold text-slate-500 uppercase dark:border-slate-800 dark:bg-slate-800/60">
               <tr>
-                <th className="px-4 py-3">Nhóm kiểm tra</th>
-                <th className="px-3 py-3">Mức độ</th>
-                <th className="px-3 py-3 text-center">HTTP</th>
-                <th className="px-3 py-3">URL ảnh hưởng</th>
-                <th className="px-3 py-3">Vấn đề</th>
-                <th className="px-4 py-3 text-right">Chi tiết</th>
+                <th className="px-5 py-2.5">Nhóm kiểm tra</th>
+                <th className="px-3 py-2.5">Mức độ</th>
+                <th className="px-3 py-2.5 text-center">HTTP</th>
+                <th className="px-3 py-2.5">URL ảnh hưởng</th>
+                <th className="px-3 py-2.5">Vấn đề</th>
+                <th className="px-5 py-2.5 text-right">Chi tiết</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -276,11 +254,11 @@ export function TechnicalAuditPage() {
                 </tr>
               ) : (
                 filtered.map((item) => (
-                  <tr key={item.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
-                    <td className="px-4 py-3">
+                  <tr key={item.id} className="transition-colors hover:bg-slate-50/80 dark:hover:bg-slate-800/40">
+                    <td className="px-5 py-2.5">
                       <Badge variant="primary">{item.checkGroup}</Badge>
                     </td>
-                    <td className="px-3 py-3">
+                    <td className="px-3 py-2.5">
                       <Badge
                         variant={
                           item.severity === "critical"
@@ -293,22 +271,22 @@ export function TechnicalAuditPage() {
                         {item.severity.toUpperCase()}
                       </Badge>
                     </td>
-                    <td className="px-3 py-3 text-center font-mono text-xs font-bold">
+                    <td className="px-3 py-2.5 text-center font-mono text-xs font-semibold tabular-nums">
                       <span className={item.httpStatus >= 400 ? "text-rose-600" : "text-slate-700 dark:text-slate-300"}>
                         {item.httpStatus}
                       </span>
                     </td>
-                    <td className="max-w-[230px] truncate px-3 py-3 font-mono text-xs text-slate-600 dark:text-slate-300">
+                    <td className="max-w-[230px] truncate px-3 py-2.5 font-mono text-xs text-slate-600 dark:text-slate-300">
                       {item.url}
                     </td>
-                    <td className="max-w-[260px] truncate px-3 py-3 text-xs font-medium text-slate-900 dark:text-white">
+                    <td className="max-w-[260px] truncate px-3 py-2.5 text-xs font-medium text-slate-900 dark:text-white">
                       {item.title}
                     </td>
-                    <td className="px-4 py-3 text-right">
+                    <td className="px-5 py-2.5 text-right">
                       <button
                         type="button"
                         onClick={() => setSelectedIssue(item)}
-                        className="inline-flex items-center gap-1 rounded-lg bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 dark:bg-indigo-950/60 dark:text-indigo-300"
+                        className="inline-flex items-center gap-1 rounded border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-[11px] font-medium text-indigo-700 hover:bg-indigo-100 dark:border-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300"
                       >
                         <Eye className="h-3.5 w-3.5" /> Chi tiết
                       </button>
@@ -319,7 +297,7 @@ export function TechnicalAuditPage() {
             </tbody>
           </table>
         </div>
-      </Card>
+      </section>
 
       <Modal
         open={!!selectedIssue}
@@ -329,13 +307,13 @@ export function TechnicalAuditPage() {
       >
         {selectedIssue && (
           <div className="space-y-3 text-xs">
-            <div className="rounded-xl bg-slate-50 p-3 font-mono text-slate-700 dark:bg-slate-800 dark:text-slate-200">
+            <div className="rounded-md border border-slate-200 bg-slate-50 p-3 font-mono text-slate-700 dark:border-slate-800 dark:bg-slate-800 dark:text-slate-200">
               {selectedIssue.url}
             </div>
             <p className="text-slate-700 dark:text-slate-300">
               <strong>Chi tiết:</strong> {selectedIssue.detail}
             </p>
-            <div className="rounded-xl border border-indigo-200 bg-indigo-50 p-3 text-indigo-950 dark:border-indigo-900 dark:bg-indigo-950/40 dark:text-indigo-100">
+            <div className="rounded-md border border-indigo-200 bg-indigo-50 p-3 text-indigo-950 dark:border-indigo-900 dark:bg-indigo-950/40 dark:text-indigo-100">
               <strong>Cách khắc phục:</strong> {selectedIssue.howToFix}
             </div>
           </div>

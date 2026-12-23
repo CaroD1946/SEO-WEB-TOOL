@@ -16,7 +16,6 @@ import {
 } from "lucide-react";
 import { useDemo } from "@/context/DemoContext";
 import type { SeoProject } from "@/types/seo";
-import { Card, CardContent } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 import { Modal } from "@/components/ui/Modal";
 import { DemoBanner } from "@/components/ui/DemoBanner";
@@ -44,7 +43,7 @@ export function ProjectsPage() {
     addToast,
   } = useDemo();
 
-  const [viewMode, setViewMode] = useState<"cards" | "table">("cards");
+  const [viewMode, setViewMode] = useState<"table" | "grid">("table");
   const [search, setSearch] = useState("");
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<SeoProject | null>(null);
@@ -111,239 +110,124 @@ export function ProjectsPage() {
   };
 
   return (
-    <div className="space-y-5">
-      <DemoBanner message="Quản lý danh sách website mẫu trong phiên Demo (lưu tạm bằng React State & localStorage). Không thực hiện xác minh DNS hay kết nối Google thật." />
-
-      {/* Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold text-slate-900 dark:text-white">
-            My Projects – Quản lý Website
+          <h1 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-white">
+            My Projects
           </h1>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
-            Đang có {projects.length} website mẫu • Dự án đang kích hoạt:{" "}
+          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+            {projects.length} website mẫu • Dự án đang kích hoạt:{" "}
             <strong className="text-indigo-600 dark:text-indigo-400">{activeProject.domain}</strong>
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2">
           <div className="relative">
-            <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Tìm theo tên hoặc domain..."
-              className="w-56 rounded-xl border border-slate-200 bg-white py-2 pr-3 pl-9 text-xs outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-900"
+              placeholder="Tìm tên hoặc domain..."
+              className="w-52 rounded-md border border-slate-200 bg-white py-1.5 pr-3 pl-8 text-xs outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-900"
             />
           </div>
 
-          <div className="flex items-center rounded-xl border border-slate-200 bg-white p-1 dark:border-slate-700 dark:bg-slate-900">
-            <button
-              type="button"
-              onClick={() => setViewMode("cards")}
-              className={cn(
-                "rounded-lg p-1.5 transition-colors",
-                viewMode === "cards"
-                  ? "bg-indigo-50 text-indigo-600 dark:bg-indigo-950 dark:text-indigo-300"
-                  : "text-slate-400 hover:text-slate-700"
-              )}
-              title="Dạng thẻ (Cards)"
-            >
-              <LayoutGrid className="h-4 w-4" />
-            </button>
+          <div className="inline-flex rounded-md border border-slate-200 bg-white p-0.5 dark:border-slate-700 dark:bg-slate-900">
             <button
               type="button"
               onClick={() => setViewMode("table")}
               className={cn(
-                "rounded-lg p-1.5 transition-colors",
+                "rounded p-1.5 transition-colors",
                 viewMode === "table"
-                  ? "bg-indigo-50 text-indigo-600 dark:bg-indigo-950 dark:text-indigo-300"
+                  ? "bg-slate-100 text-indigo-600 dark:bg-slate-800 dark:text-indigo-400"
                   : "text-slate-400 hover:text-slate-700"
               )}
               title="Dạng bảng (Table)"
             >
-              <List className="h-4 w-4" />
+              <List className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode("grid")}
+              className={cn(
+                "rounded p-1.5 transition-colors",
+                viewMode === "grid"
+                  ? "bg-slate-100 text-indigo-600 dark:bg-slate-800 dark:text-indigo-400"
+                  : "text-slate-400 hover:text-slate-700"
+              )}
+              title="Dạng lưới (Grid)"
+            >
+              <LayoutGrid className="h-3.5 w-3.5" />
             </button>
           </div>
 
           <button
             type="button"
             onClick={openAdd}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-indigo-700"
+            className="inline-flex items-center gap-1.5 rounded-md bg-indigo-600 px-3.5 py-1.5 text-xs font-medium text-white transition-colors hover:bg-indigo-700"
           >
-            <Plus className="h-4 w-4" />
+            <Plus className="h-3.5 w-3.5" />
             Add New Project
           </button>
         </div>
       </div>
 
+      <DemoBanner message="Quản lý danh sách website mẫu trong phiên Demo (lưu tạm bằng React State & localStorage). Không thực hiện xác minh DNS hay kết nối máy chủ thật." />
+
       {filtered.length === 0 ? (
-        <Card>
-          <CardContent className="py-12 text-center">
-            <Globe className="mx-auto h-10 w-10 text-slate-300 dark:text-slate-600" />
-            <p className="mt-3 text-sm font-semibold text-slate-700 dark:text-slate-200">
-              Không tìm thấy website nào khớp "{search}"
-            </p>
-            <button
-              type="button"
-              onClick={() => setSearch("")}
-              className="mt-2 text-xs font-semibold text-indigo-600 hover:underline"
-            >
-              Xóa bộ lọc tìm kiếm
-            </button>
-          </CardContent>
-        </Card>
-      ) : viewMode === "cards" ? (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {filtered.map((p) => {
-            const isActive = p.id === activeProject.id;
-            return (
-              <Card
-                key={p.id}
-                className={cn(
-                  "flex flex-col justify-between transition-all",
-                  isActive && "ring-2 ring-indigo-500/80"
-                )}
-              >
-                <CardContent className="space-y-4">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2">
-                        <h3 className="truncate text-base font-bold text-slate-900 dark:text-white">
-                          {p.name}
-                        </h3>
-                        {isActive && <Badge variant="primary">Đang chọn</Badge>}
-                      </div>
-                      <p className="mt-0.5 truncate font-mono text-xs text-indigo-600 dark:text-indigo-400">
-                        {p.domain}
-                      </p>
-                    </div>
-                    <Badge
-                      variant={
-                        p.status === "Healthy"
-                          ? "success"
-                          : p.status === "Needs Attention"
-                            ? "warning"
-                            : "error"
-                      }
-                    >
-                      {p.status}
-                    </Badge>
-                  </div>
-
-                  <p className="line-clamp-2 min-h-[34px] text-xs text-slate-600 dark:text-slate-400">
-                    {p.description}
-                  </p>
-
-                  <div className="grid grid-cols-3 gap-2 rounded-xl bg-slate-50 p-3 text-center dark:bg-slate-800/60">
-                    <div>
-                      <p className="text-[11px] text-slate-500">SEO Score</p>
-                      <p className="mt-0.5 text-base font-bold text-slate-900 dark:text-white">
-                        {p.seoScore}/100
-                      </p>
-                    </div>
-                    <div>
-                      <p className="text-[11px] text-slate-500">Total Pages</p>
-                      <p className="mt-0.5 text-base font-bold text-slate-900 dark:text-white">
-                        {p.totalPages}
-                      </p>
-                    </div>
-                    <div>
-                      <p className="text-[11px] text-slate-500">Indexed</p>
-                      <p className="mt-0.5 text-base font-bold text-emerald-600 dark:text-emerald-400">
-                        {p.indexedPages}
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center justify-between text-[11px] text-slate-400">
-                    <span>Last Audit: {p.lastAudit}</span>
-                    <span>Mock Data</span>
-                  </div>
-
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3 dark:border-slate-800">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setActiveProjectId(p.id);
-                        addToast("Đã kích hoạt dự án", `Đang chuyển toàn bộ số liệu sang ${p.domain}`);
-                        navigate("/");
-                      }}
-                      disabled={isActive}
-                      className={cn(
-                        "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors",
-                        isActive
-                          ? "cursor-default bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300"
-                          : "bg-indigo-600 text-white hover:bg-indigo-700"
-                      )}
-                    >
-                      <CheckCircle2 className="h-3.5 w-3.5" />
-                      {isActive ? "Active Project" : "Switch Active"}
-                    </button>
-
-                    <div className="flex items-center gap-1">
-                      <button
-                        type="button"
-                        onClick={() => setViewing(p)}
-                        className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-indigo-600 dark:hover:bg-slate-800"
-                        title="Xem chi tiết"
-                      >
-                        <Eye className="h-4 w-4" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => openEdit(p)}
-                        className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-indigo-600 dark:hover:bg-slate-800"
-                        title="Chỉnh sửa"
-                      >
-                        <Pencil className="h-4 w-4" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setDeleting(p)}
-                        className="rounded-lg p-1.5 text-slate-500 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/50"
-                        title="Xóa dự án"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
-                    </div>
-                  </div>
-                </CardContent>
-              </Card>
-            );
-          })}
+        <div className="rounded-md border border-slate-200 bg-white py-12 text-center dark:border-slate-800 dark:bg-slate-900">
+          <Globe className="mx-auto h-9 w-9 text-slate-300 dark:text-slate-600" />
+          <p className="mt-3 text-sm font-medium text-slate-700 dark:text-slate-200">
+            Không tìm thấy website nào khớp "{search}"
+          </p>
+          <button
+            type="button"
+            onClick={() => setSearch("")}
+            className="mt-2 text-xs font-medium text-indigo-600 hover:underline"
+          >
+            Xóa bộ lọc tìm kiếm
+          </button>
         </div>
-      ) : (
-        <Card>
+      ) : viewMode === "table" ? (
+        <div className="overflow-hidden rounded-md border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
-              <thead className="border-b border-slate-100 bg-slate-50 text-xs font-semibold text-slate-500 uppercase dark:border-slate-800 dark:bg-slate-800/60">
+              <thead className="border-b border-slate-200 bg-slate-50/80 text-[11px] font-semibold text-slate-500 uppercase dark:border-slate-800 dark:bg-slate-800/50">
                 <tr>
-                  <th className="px-5 py-3">Website Name</th>
-                  <th className="px-4 py-3">Domain</th>
-                  <th className="px-4 py-3 text-right">SEO Score</th>
-                  <th className="px-4 py-3 text-right">Total Pages</th>
-                  <th className="px-4 py-3 text-right">Indexed Pages</th>
-                  <th className="px-4 py-3">Last Audit</th>
-                  <th className="px-4 py-3">Status</th>
-                  <th className="px-5 py-3 text-right">Actions</th>
+                  <th className="px-5 py-2.5">Website Name</th>
+                  <th className="px-4 py-2.5">Domain</th>
+                  <th className="px-4 py-2.5 text-right">SEO Score</th>
+                  <th className="px-4 py-2.5 text-right">Total Pages</th>
+                  <th className="px-4 py-2.5 text-right">Indexed Pages</th>
+                  <th className="px-4 py-2.5">Last Audit</th>
+                  <th className="px-4 py-2.5">Status</th>
+                  <th className="px-5 py-2.5 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                 {filtered.map((p) => {
                   const isActive = p.id === activeProject.id;
                   return (
-                    <tr key={p.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
-                      <td className="px-5 py-3 font-semibold text-slate-900 dark:text-white">
-                        {p.name} {isActive && <Badge variant="primary" className="ml-1">Active</Badge>}
+                    <tr key={p.id} className="transition-colors hover:bg-slate-50/80 dark:hover:bg-slate-800/40">
+                      <td className="px-5 py-3">
+                        <div className="flex items-center gap-2">
+                          <span className="font-medium text-slate-900 dark:text-white">{p.name}</span>
+                          {isActive && <Badge variant="primary">Active</Badge>}
+                        </div>
+                        <p className="mt-0.5 line-clamp-1 max-w-xs text-[11px] text-slate-500">
+                          {p.description}
+                        </p>
                       </td>
                       <td className="px-4 py-3 font-mono text-xs text-indigo-600 dark:text-indigo-400">
                         {p.domain}
                       </td>
-                      <td className="px-4 py-3 text-right font-bold">{p.seoScore}/100</td>
-                      <td className="px-4 py-3 text-right">{p.totalPages}</td>
-                      <td className="px-4 py-3 text-right text-emerald-600 font-semibold">
+                      <td className="px-4 py-3 text-right font-semibold tabular-nums">
+                        {p.seoScore}/100
+                      </td>
+                      <td className="px-4 py-3 text-right tabular-nums">{p.totalPages}</td>
+                      <td className="px-4 py-3 text-right font-medium text-emerald-600 tabular-nums">
                         {p.indexedPages}
                       </td>
                       <td className="px-4 py-3 text-xs text-slate-500">{p.lastAudit}</td>
@@ -369,34 +253,34 @@ export function ProjectsPage() {
                                 setActiveProjectId(p.id);
                                 addToast("Đã chuyển Active Project", p.domain);
                               }}
-                              className="rounded-lg bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-700 hover:bg-indigo-100"
+                              className="rounded border border-indigo-200 bg-indigo-50 px-2 py-1 text-[11px] font-medium text-indigo-700 hover:bg-indigo-100 dark:border-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300"
                             >
-                              Chọn
+                              Switch
                             </button>
                           )}
                           <button
                             type="button"
                             onClick={() => setViewing(p)}
-                            className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100"
-                            title="Xem"
+                            className="rounded p-1.5 text-slate-500 hover:bg-slate-100 hover:text-indigo-600 dark:hover:bg-slate-800"
+                            title="View Project"
                           >
-                            <Eye className="h-4 w-4" />
+                            <Eye className="h-3.5 w-3.5" />
                           </button>
                           <button
                             type="button"
                             onClick={() => openEdit(p)}
-                            className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100"
-                            title="Sửa"
+                            className="rounded p-1.5 text-slate-500 hover:bg-slate-100 hover:text-indigo-600 dark:hover:bg-slate-800"
+                            title="Edit Project"
                           >
-                            <Pencil className="h-4 w-4" />
+                            <Pencil className="h-3.5 w-3.5" />
                           </button>
                           <button
                             type="button"
                             onClick={() => setDeleting(p)}
-                            className="rounded-lg p-1.5 text-slate-500 hover:bg-rose-50 hover:text-rose-600"
-                            title="Xóa"
+                            className="rounded p-1.5 text-slate-500 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/40"
+                            title="Delete Project"
                           >
-                            <Trash2 className="h-4 w-4" />
+                            <Trash2 className="h-3.5 w-3.5" />
                           </button>
                         </div>
                       </td>
@@ -406,7 +290,115 @@ export function ProjectsPage() {
               </tbody>
             </table>
           </div>
-        </Card>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 divide-y divide-slate-200 overflow-hidden rounded-md border border-slate-200 bg-white md:grid-cols-2 md:divide-x md:divide-y-0 xl:grid-cols-3 dark:divide-slate-800 dark:border-slate-800 dark:bg-slate-900">
+          {filtered.map((p) => {
+            const isActive = p.id === activeProject.id;
+            return (
+              <div
+                key={p.id}
+                className={cn(
+                  "flex flex-col justify-between gap-4 p-5",
+                  isActive && "bg-indigo-50/30 dark:bg-indigo-950/15"
+                )}
+              >
+                <div className="space-y-2">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <h3 className="truncate text-sm font-semibold text-slate-900 dark:text-white">
+                          {p.name}
+                        </h3>
+                        {isActive && <Badge variant="primary">Active</Badge>}
+                      </div>
+                      <p className="mt-0.5 truncate font-mono text-xs text-indigo-600 dark:text-indigo-400">
+                        {p.domain}
+                      </p>
+                    </div>
+                    <Badge
+                      variant={
+                        p.status === "Healthy"
+                          ? "success"
+                          : p.status === "Needs Attention"
+                            ? "warning"
+                            : "error"
+                      }
+                    >
+                      {p.status}
+                    </Badge>
+                  </div>
+                  <p className="line-clamp-2 min-h-[32px] text-xs text-slate-600 dark:text-slate-400">
+                    {p.description}
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-3 divide-x divide-slate-200 border-y border-slate-200 py-2.5 text-center dark:divide-slate-800 dark:border-slate-800">
+                  <div>
+                    <p className="text-[10px] text-slate-500 uppercase">SEO Score</p>
+                    <p className="mt-0.5 text-sm font-semibold">{p.seoScore}/100</p>
+                  </div>
+                  <div>
+                    <p className="text-[10px] text-slate-500 uppercase">Pages</p>
+                    <p className="mt-0.5 text-sm font-semibold">{p.totalPages}</p>
+                  </div>
+                  <div>
+                    <p className="text-[10px] text-slate-500 uppercase">Indexed</p>
+                    <p className="mt-0.5 text-sm font-semibold text-emerald-600">{p.indexedPages}</p>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveProjectId(p.id);
+                      addToast("Đã kích hoạt dự án", `Đang xem ${p.domain}`);
+                      navigate("/");
+                    }}
+                    disabled={isActive}
+                    className={cn(
+                      "inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium transition-colors",
+                      isActive
+                        ? "cursor-default bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300"
+                        : "bg-indigo-600 text-white hover:bg-indigo-700"
+                    )}
+                  >
+                    <CheckCircle2 className="h-3.5 w-3.5" />
+                    {isActive ? "Đang chọn" : "Switch Active"}
+                  </button>
+
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => setViewing(p)}
+                      className="rounded p-1.5 text-slate-500 hover:bg-slate-100"
+                      title="Xem"
+                    >
+                      <Eye className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => openEdit(p)}
+                      className="rounded p-1.5 text-slate-500 hover:bg-slate-100"
+                      title="Sửa"
+                    >
+                      <Pencil className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDeleting(p)}
+                      className="rounded p-1.5 text-slate-500 hover:bg-rose-50 hover:text-rose-600"
+                      title="Xóa"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
       )}
 
       {/* Add / Edit Modal */}
@@ -418,56 +410,56 @@ export function ProjectsPage() {
       >
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
           <div>
-            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200">
+            <label className="block text-xs font-medium text-slate-700 dark:text-slate-200">
               Website Name *
             </label>
             <input
               {...register("name")}
               placeholder="Ví dụ: Shop Công Nghệ ABC"
-              className="mt-1.5 w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-800"
+              className="mt-1 w-full rounded-md border border-slate-200 px-3 py-1.5 text-sm outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-800"
             />
             {errors.name && (
               <p className="mt-1 text-xs text-rose-600">{errors.name.message}</p>
             )}
           </div>
           <div>
-            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200">
+            <label className="block text-xs font-medium text-slate-700 dark:text-slate-200">
               Domain *
             </label>
             <input
               {...register("domain")}
               placeholder="Ví dụ: techshop.vn"
-              className="mt-1.5 w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-800"
+              className="mt-1 w-full rounded-md border border-slate-200 px-3 py-1.5 text-sm outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-800"
             />
             {errors.domain && (
               <p className="mt-1 text-xs text-rose-600">{errors.domain.message}</p>
             )}
           </div>
           <div>
-            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200">
+            <label className="block text-xs font-medium text-slate-700 dark:text-slate-200">
               Website Description
             </label>
             <textarea
               {...register("description")}
               rows={3}
               placeholder="Mô tả ngắn gọn về lĩnh vực và mục tiêu SEO của website..."
-              className="mt-1.5 w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-800"
+              className="mt-1 w-full rounded-md border border-slate-200 px-3 py-1.5 text-sm outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-800"
             />
             {errors.description && (
               <p className="mt-1 text-xs text-rose-600">{errors.description.message}</p>
             )}
           </div>
-          <div className="flex justify-end gap-2 pt-2">
+          <div className="flex justify-end gap-2 pt-1">
             <button
               type="button"
               onClick={() => setFormOpen(false)}
-              className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300"
+              className="rounded-md border border-slate-200 px-3.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300"
             >
               Hủy
             </button>
             <button
               type="submit"
-              className="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
+              className="rounded-md bg-indigo-600 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-indigo-700"
             >
               {editing ? "Lưu thay đổi" : "Tạo Project Demo"}
             </button>
@@ -475,7 +467,7 @@ export function ProjectsPage() {
         </form>
       </Modal>
 
-      {/* View Details Modal */}
+      {/* View Modal */}
       <Modal
         open={!!viewing}
         onClose={() => setViewing(null)}
@@ -485,7 +477,7 @@ export function ProjectsPage() {
         {viewing && (
           <div className="space-y-3 text-sm">
             <p className="text-xs text-slate-600 dark:text-slate-400">{viewing.description}</p>
-            <div className="grid grid-cols-2 gap-3 rounded-xl bg-slate-50 p-4 text-xs dark:bg-slate-800">
+            <div className="grid grid-cols-2 gap-3 rounded-md border border-slate-200 bg-slate-50 p-3.5 text-xs dark:border-slate-800 dark:bg-slate-800">
               <div>
                 <span className="text-slate-500">SEO Score:</span>{" "}
                 <strong className="text-indigo-600">{viewing.seoScore}/100</strong>
@@ -505,7 +497,7 @@ export function ProjectsPage() {
                 <strong>{viewing.lastAudit}</strong>
               </div>
             </div>
-            <div className="flex justify-end pt-2">
+            <div className="flex justify-end pt-1">
               <button
                 type="button"
                 onClick={() => {
@@ -513,7 +505,7 @@ export function ProjectsPage() {
                   setViewing(null);
                   navigate("/");
                 }}
-                className="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
+                className="rounded-md bg-indigo-600 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-indigo-700"
               >
                 Mở trên Overview Dashboard
               </button>
@@ -522,7 +514,7 @@ export function ProjectsPage() {
         )}
       </Modal>
 
-      {/* Delete Confirmation Modal */}
+      {/* Delete Modal */}
       <Modal
         open={!!deleting}
         onClose={() => setDeleting(null)}
@@ -537,14 +529,14 @@ export function ProjectsPage() {
             <button
               type="button"
               onClick={() => setDeleting(null)}
-              className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-600 dark:border-slate-700 dark:text-slate-300"
+              className="rounded-md border border-slate-200 px-3.5 py-1.5 text-xs font-medium text-slate-600 dark:border-slate-700 dark:text-slate-300"
             >
               Hủy
             </button>
             <button
               type="button"
               onClick={handleConfirmDelete}
-              className="rounded-xl bg-rose-600 px-4 py-2 text-xs font-semibold text-white hover:bg-rose-700"
+              className="rounded-md bg-rose-600 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-rose-700"
             >
               Xác nhận xóa
             </button>

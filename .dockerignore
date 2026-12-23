@@ -1,0 +1,12 @@
+node_modules
+dist
+dist-ssr
+.git
+.gitignore
+*.tsbuildinfo
+*.docx
+*.pdf
+*.xlsx
+~$*
+Project_Diagrams
+README.md

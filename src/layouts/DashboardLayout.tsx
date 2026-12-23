@@ -31,19 +31,36 @@ import { useDemo } from "@/context/DemoContext";
 import { ToastContainer } from "@/components/ui/ToastContainer";
 import { cn } from "@/utils/cn";
 
-export const NAV_ITEMS = [
-  { path: "/", label: "Overview", icon: LayoutDashboard },
-  { path: "/projects", label: "My Projects", icon: FolderKanban },
-  { path: "/rank-tracker", label: "Rank Tracker", icon: TrendingUp },
-  { path: "/index-checker", label: "Index Checker", icon: DatabaseZap },
-  { path: "/pagespeed", label: "PageSpeed Analyzer", icon: Gauge },
-  { path: "/keyword-research", label: "Keyword Research", icon: SearchCheck },
-  { path: "/content-audit", label: "Content Audit", icon: FileSearch2 },
-  { path: "/technical-audit", label: "Technical SEO Audit", icon: Wrench },
-  { path: "/competitors", label: "Competitor Analysis", icon: Swords },
-  { path: "/reports", label: "SEO Reports", icon: FileBarChart2 },
-  { path: "/settings", label: "Settings", icon: Settings },
+export const NAV_GROUPS = [
+  {
+    label: "Giám sát & Quản lý",
+    items: [
+      { path: "/", label: "Overview", icon: LayoutDashboard },
+      { path: "/projects", label: "My Projects", icon: FolderKanban },
+      { path: "/rank-tracker", label: "Rank Tracker", icon: TrendingUp },
+      { path: "/index-checker", label: "Index Checker", icon: DatabaseZap },
+    ],
+  },
+  {
+    label: "Phân tích & Tối ưu",
+    items: [
+      { path: "/pagespeed", label: "PageSpeed Analyzer", icon: Gauge },
+      { path: "/keyword-research", label: "Keyword Research", icon: SearchCheck },
+      { path: "/content-audit", label: "Content Audit", icon: FileSearch2 },
+      { path: "/technical-audit", label: "Technical SEO Audit", icon: Wrench },
+    ],
+  },
+  {
+    label: "Báo cáo & Hệ thống",
+    items: [
+      { path: "/competitors", label: "Competitor Analysis", icon: Swords },
+      { path: "/reports", label: "SEO Reports", icon: FileBarChart2 },
+      { path: "/settings", label: "Settings", icon: Settings },
+    ],
+  },
 ] as const;
+
+export const NAV_ITEMS = NAV_GROUPS.flatMap((g) => [...g.items]);
 
 export function DashboardLayout({ children }: { children: React.ReactNode }) {
   const {
@@ -116,32 +133,32 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
       {/* Mobile Sidebar Backdrop */}
       {mobileOpen && (
         <div
-          className="no-print fixed inset-0 z-40 bg-slate-950/60 lg:hidden"
+          className="no-print fixed inset-0 z-40 bg-slate-950/50 lg:hidden"
           onClick={() => setMobileOpen(false)}
         />
       )}
 
-      {/* Sidebar */}
+      {/* Flat Enterprise Sidebar */}
       <aside
         className={cn(
-          "no-print fixed inset-y-0 left-0 z-50 flex flex-col border-r border-slate-800/80 bg-[#0F172A] text-slate-300 transition-all duration-200 lg:static",
-          collapsed ? "w-[74px]" : "w-64",
+          "no-print fixed inset-y-0 left-0 z-50 flex flex-col border-r border-slate-800 bg-[#0F172A] text-slate-300 transition-all duration-150 lg:static",
+          collapsed ? "w-[68px]" : "w-60",
           mobileOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"
         )}
       >
         {/* Brand */}
-        <div className="flex h-16 items-center justify-between border-b border-slate-800 px-3.5">
+        <div className="flex h-14 items-center justify-between border-b border-slate-800/90 px-3.5">
           <div className="flex items-center gap-2.5 overflow-hidden">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-indigo-600 text-white shadow-sm">
-              <TrendingUp className="h-5 w-5" />
+            <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-indigo-600 text-white">
+              <TrendingUp className="h-4 w-4" />
             </div>
             {!collapsed && (
               <div className="min-w-0">
-                <p className="truncate text-sm font-bold tracking-tight text-white">
+                <p className="truncate text-sm font-semibold tracking-tight text-white">
                   SEO Intelligence
                 </p>
-                <p className="truncate text-[11px] font-medium text-indigo-300">
-                  Management Platform
+                <p className="truncate text-[10px] font-medium text-slate-400">
+                  Workspace Demo
                 </p>
               </div>
             )}
@@ -149,51 +166,62 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
           <button
             type="button"
             onClick={() => setMobileOpen(false)}
-            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white lg:hidden"
+            className="rounded p-1 text-slate-400 hover:bg-slate-800 hover:text-white lg:hidden"
             aria-label="Đóng menu"
           >
-            <X className="h-5 w-5" />
+            <X className="h-4 w-4" />
           </button>
         </div>
 
-        {/* Navigation Links */}
-        <nav className="flex-1 space-y-1 overflow-y-auto px-2.5 py-4" aria-label="Menu chính">
-          {NAV_ITEMS.map((item) => {
-            const Icon = item.icon;
-            return (
-              <NavLink
-                key={item.path}
-                to={item.path}
-                end={item.path === "/"}
-                title={collapsed ? item.label : undefined}
-                className={({ isActive }) =>
-                  cn(
-                    "group relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-all",
-                    isActive
-                      ? "bg-indigo-600 text-white shadow-sm"
-                      : "text-slate-300 hover:bg-slate-800/80 hover:text-white",
-                    collapsed && "justify-center px-2"
-                  )
-                }
-              >
-                <Icon className="h-[18px] w-[18px] shrink-0" />
-                {!collapsed && <span className="truncate">{item.label}</span>}
-                {collapsed && (
-                  <span className="pointer-events-none absolute left-full z-50 ml-3 hidden rounded-md bg-slate-900 px-2.5 py-1 text-xs font-medium whitespace-nowrap text-white shadow-lg ring-1 ring-slate-700 group-hover:block">
-                    {item.label}
-                  </span>
-                )}
-              </NavLink>
-            );
-          })}
+        {/* Grouped Flat Navigation */}
+        <nav className="flex-1 divide-y divide-slate-800/80 overflow-y-auto py-2" aria-label="Menu chính">
+          {NAV_GROUPS.map((group) => (
+            <div key={group.label} className="py-2">
+              {!collapsed && (
+                <p className="px-4 pb-1.5 text-[10px] font-semibold tracking-wider text-slate-500 uppercase">
+                  {group.label}
+                </p>
+              )}
+              <div className="space-y-0.5">
+                {group.items.map((item) => {
+                  const Icon = item.icon;
+                  return (
+                    <NavLink
+                      key={item.path}
+                      to={item.path}
+                      end={item.path === "/"}
+                      title={collapsed ? item.label : undefined}
+                      className={({ isActive }) =>
+                        cn(
+                          "group relative flex items-center gap-3 border-l-2 py-2 pr-3 pl-3.5 text-[13px] font-medium transition-colors",
+                          isActive
+                            ? "border-indigo-500 bg-indigo-500/12 text-white"
+                            : "border-transparent text-slate-400 hover:bg-slate-800/50 hover:text-slate-100",
+                          collapsed && "justify-center px-2"
+                        )
+                      }
+                    >
+                      <Icon className="h-4 w-4 shrink-0" />
+                      {!collapsed && <span className="truncate">{item.label}</span>}
+                      {collapsed && (
+                        <span className="pointer-events-none absolute left-full z-50 ml-2 hidden rounded border border-slate-700 bg-slate-900 px-2.5 py-1 text-xs font-medium whitespace-nowrap text-white shadow-md group-hover:block">
+                          {item.label}
+                        </span>
+                      )}
+                    </NavLink>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
         </nav>
 
-        {/* Collapse Button */}
-        <div className="hidden border-t border-slate-800 p-2.5 lg:block">
+        {/* Collapse Toggle */}
+        <div className="hidden border-t border-slate-800 p-2 lg:block">
           <button
             type="button"
             onClick={() => setCollapsed((c) => !c)}
-            className="flex w-full items-center justify-center gap-2 rounded-xl px-3 py-2 text-xs font-medium text-slate-400 transition-colors hover:bg-slate-800 hover:text-white"
+            className="flex w-full items-center justify-center gap-2 rounded-md px-2.5 py-1.5 text-xs font-medium text-slate-400 transition-colors hover:bg-slate-800 hover:text-white"
             title={collapsed ? "Mở rộng Sidebar" : "Thu gọn Sidebar"}
           >
             {collapsed ? (
@@ -201,44 +229,43 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
             ) : (
               <>
                 <ChevronLeft className="h-4 w-4" />
-                <span>Thu gọn thanh bên</span>
+                <span>Thu gọn</span>
               </>
             )}
           </button>
         </div>
       </aside>
 
-      {/* Main Content Area */}
+      {/* Main Content */}
       <div className="flex min-w-0 flex-1 flex-col">
-        {/* Top Header */}
-        <header className="no-print sticky top-0 z-30 flex h-16 items-center justify-between gap-3 border-b border-slate-200 bg-white/95 px-4 backdrop-blur-sm dark:border-slate-800 dark:bg-slate-900/95 lg:px-6">
-          {/* Left: Mobile Menu + Breadcrumb + Project Selector */}
+        {/* Flat Thin Header */}
+        <header className="no-print sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 dark:border-slate-800 dark:bg-slate-900 lg:px-6">
           <div className="flex min-w-0 items-center gap-3">
             <button
               type="button"
               onClick={() => setMobileOpen(true)}
-              className="rounded-lg p-2 text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800 lg:hidden"
+              className="rounded-md p-1.5 text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800 lg:hidden"
               aria-label="Mở menu điều hướng"
             >
               <Menu className="h-5 w-5" />
             </button>
 
-            <div className="hidden items-center gap-2 text-sm sm:flex">
-              <span className="font-medium text-slate-400 dark:text-slate-500">
-                Platform
-              </span>
-              <span className="text-slate-300 dark:text-slate-600">/</span>
+            <div className="hidden items-center gap-1.5 text-xs sm:flex">
+              <span className="text-slate-400 dark:text-slate-500">Platform</span>
+              <span className="text-slate-300 dark:text-slate-700">/</span>
               <span className="font-semibold text-slate-900 dark:text-slate-100">
                 {currentNav.label}
               </span>
             </div>
 
-            {/* Project Selector */}
+            <span className="hidden h-4 w-px bg-slate-200 sm:inline-block dark:bg-slate-800" />
+
+            {/* Flat Project Selector */}
             <div className="relative" ref={projRef}>
               <button
                 type="button"
                 onClick={() => setProjectMenuOpen((o) => !o)}
-                className="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-800 transition-colors hover:border-indigo-300 hover:bg-indigo-50/50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:border-indigo-700"
+                className="flex items-center gap-1.5 rounded-md border border-slate-200 bg-slate-50/70 px-2.5 py-1 text-xs font-medium text-slate-800 transition-colors hover:border-slate-300 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-200 dark:hover:border-slate-600"
               >
                 <Globe className="h-3.5 w-3.5 text-indigo-600 dark:text-indigo-400" />
                 <span className="max-w-[130px] truncate sm:max-w-[180px]">
@@ -248,11 +275,11 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
               </button>
 
               {projectMenuOpen && (
-                <div className="absolute left-0 z-50 mt-2 w-72 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl dark:border-slate-700 dark:bg-slate-900">
-                  <div className="border-b border-slate-100 px-3.5 py-2 text-[11px] font-semibold tracking-wider text-slate-400 uppercase dark:border-slate-800">
-                    Chuyển đổi Website mẫu ({projects.length})
+                <div className="absolute left-0 z-50 mt-1.5 w-72 overflow-hidden rounded-md border border-slate-200 bg-white shadow-lg dark:border-slate-700 dark:bg-slate-900">
+                  <div className="border-b border-slate-100 px-3 py-2 text-[10px] font-semibold tracking-wider text-slate-400 uppercase dark:border-slate-800">
+                    Website mẫu ({projects.length})
                   </div>
-                  <div className="max-h-64 overflow-y-auto p-1.5">
+                  <div className="max-h-64 divide-y divide-slate-100 overflow-y-auto dark:divide-slate-800">
                     {projects.map((p) => (
                       <button
                         key={p.id}
@@ -263,10 +290,10 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
                           addToast("Đã chuyển dự án", `Đang xem dữ liệu mẫu cho ${p.domain}`, "info");
                         }}
                         className={cn(
-                          "flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-xs transition-colors",
+                          "flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs transition-colors",
                           p.id === activeProject.id
-                            ? "bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300"
-                            : "text-slate-700 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
+                            ? "bg-indigo-50/70 text-indigo-700 dark:bg-indigo-950/50 dark:text-indigo-300"
+                            : "text-slate-700 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-800/60"
                         )}
                       >
                         <div className="min-w-0">
@@ -276,7 +303,7 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
                           </p>
                         </div>
                         {p.id === activeProject.id && (
-                          <Check className="h-4 w-4 shrink-0 text-indigo-600 dark:text-indigo-400" />
+                          <Check className="h-3.5 w-3.5 shrink-0 text-indigo-600 dark:text-indigo-400" />
                         )}
                       </button>
                     ))}
@@ -288,7 +315,7 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
                         setProjectMenuOpen(false);
                         navigate("/projects");
                       }}
-                      className="w-full rounded-lg px-3 py-1.5 text-center text-xs font-semibold text-indigo-600 hover:bg-indigo-50 dark:text-indigo-400 dark:hover:bg-indigo-950/50"
+                      className="w-full rounded px-2.5 py-1.5 text-center text-xs font-medium text-indigo-600 hover:bg-indigo-50 dark:text-indigo-400 dark:hover:bg-indigo-950/40"
                     >
                       Quản lý tất cả Website →
                     </button>
@@ -298,20 +325,19 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
             </div>
           </div>
 
-          {/* Right: Demo Badge + Search + Theme + Notifications + User */}
-          <div className="flex items-center gap-2 sm:gap-2.5">
-            {/* Required DEMO MODE Badge */}
+          <div className="flex items-center gap-2">
+            {/* DEMO Badge */}
             <div
-              className="hidden shrink-0 items-center gap-1.5 rounded-full border border-indigo-200 bg-indigo-50 px-3 py-1 text-[11px] font-bold tracking-wide whitespace-nowrap text-indigo-700 lg:inline-flex dark:border-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300"
+              className="hidden shrink-0 items-center gap-1.5 rounded border border-indigo-200 bg-indigo-50/70 px-2.5 py-1 text-[11px] font-semibold tracking-wide whitespace-nowrap text-indigo-700 lg:inline-flex dark:border-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300"
               title="Ứng dụng sử dụng Mock Data cục bộ, không gọi Google API thật"
             >
-              <FlaskConical className="h-3.5 w-3.5 shrink-0" />
+              <FlaskConical className="h-3 w-3 shrink-0" />
               <span>DEMO MODE – MOCK DATA</span>
             </div>
 
             {/* Global Search */}
             <div className="relative hidden xl:block" ref={searchRef}>
-              <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
               <input
                 type="text"
                 value={globalSearch}
@@ -320,11 +346,11 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
                   setGlobalSearch(e.target.value);
                   setSearchFocused(true);
                 }}
-                placeholder="Tìm trang hoặc từ khóa mẫu..."
-                className="w-56 rounded-xl border border-slate-200 bg-slate-50 py-1.5 pr-3 pl-9 text-xs text-slate-800 outline-none transition-all focus:w-64 focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:focus:bg-slate-900"
+                placeholder="Tìm trang, từ khóa..."
+                className="w-52 rounded-md border border-slate-200 bg-slate-50/70 py-1 pr-2.5 pl-8 text-xs text-slate-800 outline-none transition-all focus:w-64 focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:focus:bg-slate-900"
               />
               {searchFocused && globalSearch.trim().length > 0 && (
-                <div className="absolute right-0 z-50 mt-2 w-72 rounded-xl border border-slate-200 bg-white p-2 shadow-xl dark:border-slate-700 dark:bg-slate-900">
+                <div className="absolute right-0 z-50 mt-1.5 w-72 rounded-md border border-slate-200 bg-white p-1.5 shadow-lg dark:border-slate-700 dark:bg-slate-900">
                   {searchResults.pages.length === 0 && searchResults.keywords.length === 0 ? (
                     <p className="px-2 py-3 text-center text-xs text-slate-500">
                       Không tìm thấy kết quả phù hợp.
@@ -332,8 +358,8 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
                   ) : (
                     <>
                       {searchResults.pages.length > 0 && (
-                        <div className="mb-1.5">
-                          <p className="px-2 py-1 text-[10px] font-bold tracking-wider text-slate-400 uppercase">
+                        <div className="mb-1">
+                          <p className="px-2 py-1 text-[10px] font-semibold tracking-wider text-slate-400 uppercase">
                             Chức năng
                           </p>
                           {searchResults.pages.map((p) => (
@@ -345,7 +371,7 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
                                 setGlobalSearch("");
                                 setSearchFocused(false);
                               }}
-                              className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs font-medium text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 dark:text-slate-200 dark:hover:bg-slate-800"
+                              className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-xs font-medium text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
                             >
                               <p.icon className="h-3.5 w-3.5 text-indigo-500" />
                               {p.label}
@@ -355,7 +381,7 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
                       )}
                       {searchResults.keywords.length > 0 && (
                         <div>
-                          <p className="px-2 py-1 text-[10px] font-bold tracking-wider text-slate-400 uppercase">
+                          <p className="px-2 py-1 text-[10px] font-semibold tracking-wider text-slate-400 uppercase">
                             Từ khóa ({activeProject.domain})
                           </p>
                           {searchResults.keywords.map((k) => (
@@ -367,7 +393,7 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
                                 setGlobalSearch("");
                                 setSearchFocused(false);
                               }}
-                              className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs text-slate-700 hover:bg-indigo-50 dark:text-slate-200 dark:hover:bg-slate-800"
+                              className="flex w-full items-center justify-between rounded px-2 py-1.5 text-left text-xs text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
                             >
                               <span className="truncate">{k.keyword}</span>
                               <span className="ml-2 font-semibold text-indigo-600 dark:text-indigo-400">
@@ -383,11 +409,13 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
               )}
             </div>
 
+            <span className="hidden h-4 w-px bg-slate-200 sm:inline-block dark:bg-slate-800" />
+
             {/* Theme Switcher */}
             <button
               type="button"
               onClick={toggleTheme}
-              className="rounded-xl border border-slate-200 p-2 text-slate-600 transition-colors hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+              className="rounded-md border border-slate-200 p-1.5 text-slate-600 transition-colors hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
               aria-label={theme === "light" ? "Chuyển sang Dark Mode" : "Chuyển sang Light Mode"}
               title={theme === "light" ? "Bật Dark Mode" : "Bật Light Mode"}
             >
@@ -403,20 +431,20 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
               <button
                 type="button"
                 onClick={() => setNotifOpen((o) => !o)}
-                className="relative rounded-xl border border-slate-200 p-2 text-slate-600 transition-colors hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+                className="relative rounded-md border border-slate-200 p-1.5 text-slate-600 transition-colors hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
                 aria-label="Thông báo"
               >
                 <Bell className="h-4 w-4" />
                 {unreadCount > 0 && (
-                  <span className="absolute -top-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-rose-600 text-[10px] font-bold text-white">
+                  <span className="absolute -top-1 -right-1 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-rose-600 text-[9px] font-bold text-white">
                     {unreadCount}
                   </span>
                 )}
               </button>
 
               {notifOpen && (
-                <div className="absolute right-0 z-50 mt-2 w-80 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl dark:border-slate-700 dark:bg-slate-900">
-                  <div className="flex items-center justify-between border-b border-slate-100 px-4 py-2.5 dark:border-slate-800">
+                <div className="absolute right-0 z-50 mt-1.5 w-80 overflow-hidden rounded-md border border-slate-200 bg-white shadow-lg dark:border-slate-700 dark:bg-slate-900">
+                  <div className="flex items-center justify-between border-b border-slate-100 px-3.5 py-2 dark:border-slate-800">
                     <span className="text-xs font-semibold text-slate-900 dark:text-slate-100">
                       Thông báo (Mock)
                     </span>
@@ -433,17 +461,17 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
                       <div
                         key={n.id}
                         className={cn(
-                          "px-4 py-3 text-xs",
+                          "px-3.5 py-2.5 text-xs",
                           !n.read && "bg-indigo-50/40 dark:bg-indigo-950/20"
                         )}
                       >
                         <div className="flex items-center justify-between gap-2">
-                          <p className="font-semibold text-slate-800 dark:text-slate-100">
+                          <p className="font-medium text-slate-800 dark:text-slate-100">
                             {n.title}
                           </p>
                           <span className="text-[10px] text-slate-400">{n.time}</span>
                         </div>
-                        <p className="mt-1 text-slate-600 dark:text-slate-400">
+                        <p className="mt-0.5 text-slate-600 dark:text-slate-400">
                           {n.message}
                         </p>
                       </div>
@@ -453,30 +481,25 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
               )}
             </div>
 
-            {/* User Avatar & Dropdown */}
+            {/* User Profile */}
             <div className="relative" ref={userRef}>
               <button
                 type="button"
                 onClick={() => setUserMenuOpen((o) => !o)}
-                className="flex items-center gap-2 rounded-xl border border-slate-200 py-1 pr-2.5 pl-1.5 transition-colors hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800"
+                className="flex items-center gap-2 rounded-md border border-slate-200 py-1 pr-2 pl-1.5 transition-colors hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800"
               >
-                <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-indigo-600 text-xs font-bold text-white">
+                <div className="flex h-6 w-6 items-center justify-center rounded bg-indigo-600 text-[11px] font-semibold text-white">
                   MT
                 </div>
-                <div className="hidden text-left sm:block">
-                  <p className="max-w-[110px] truncate text-xs font-semibold text-slate-800 dark:text-slate-100">
-                    {settings.profileName.split("(")[0].trim()}
-                  </p>
-                  <p className="text-[10px] text-slate-500 dark:text-slate-400">
-                    IT Intern
-                  </p>
-                </div>
+                <span className="hidden max-w-[110px] truncate text-xs font-medium text-slate-800 sm:inline dark:text-slate-100">
+                  {settings.profileName.split("(")[0].trim()}
+                </span>
                 <ChevronDown className="h-3.5 w-3.5 text-slate-400" />
               </button>
 
               {userMenuOpen && (
-                <div className="absolute right-0 z-50 mt-2 w-60 overflow-hidden rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl dark:border-slate-700 dark:bg-slate-900">
-                  <div className="border-b border-slate-100 px-3 py-2 dark:border-slate-800">
+                <div className="absolute right-0 z-50 mt-1.5 w-56 overflow-hidden rounded-md border border-slate-200 bg-white p-1 shadow-lg dark:border-slate-700 dark:bg-slate-900">
+                  <div className="border-b border-slate-100 px-2.5 py-2 dark:border-slate-800">
                     <p className="truncate text-xs font-semibold text-slate-900 dark:text-slate-100">
                       {settings.profileName}
                     </p>
@@ -490,9 +513,9 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
                       setUserMenuOpen(false);
                       navigate("/settings");
                     }}
-                    className="mt-1 flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-medium text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
+                    className="mt-1 flex w-full items-center gap-2 rounded px-2.5 py-1.5 text-left text-xs font-medium text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
                   >
-                    <User className="h-4 w-4 text-slate-400" />
+                    <User className="h-3.5 w-3.5 text-slate-400" />
                     Hồ sơ &amp; Cài đặt Demo
                   </button>
                   <button
@@ -501,9 +524,9 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
                       setUserMenuOpen(false);
                       resetDemoData();
                     }}
-                    className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-medium text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/40"
+                    className="flex w-full items-center gap-2 rounded px-2.5 py-1.5 text-left text-xs font-medium text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/40"
                   >
-                    <RotateCcw className="h-4 w-4" />
+                    <RotateCcw className="h-3.5 w-3.5" />
                     Reset Demo Data
                   </button>
                 </div>
@@ -512,14 +535,13 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
           </div>
         </header>
 
-        {/* Mobile / Tablet Demo Indicator */}
-        <div className="no-print flex items-center justify-center gap-1.5 border-b border-indigo-200 bg-indigo-50 px-3 py-1.5 text-[11px] font-semibold text-indigo-800 lg:hidden dark:border-indigo-900 dark:bg-indigo-950/50 dark:text-indigo-200">
-          <FlaskConical className="h-3.5 w-3.5" />
+        {/* Mobile / Tablet Demo Strip */}
+        <div className="no-print flex items-center justify-center gap-1.5 border-b border-indigo-200 bg-indigo-50/80 px-3 py-1 text-[11px] font-medium text-indigo-800 lg:hidden dark:border-indigo-900 dark:bg-indigo-950/50 dark:text-indigo-200">
+          <FlaskConical className="h-3 w-3" />
           <span>DEMO MODE – MOCK DATA (Không kết nối API thật)</span>
         </div>
 
-        {/* Main Workspace */}
-        <main className="mx-auto w-full max-w-[1440px] flex-1 p-4 lg:p-6">
+        <main className="mx-auto w-full max-w-[1440px] flex-1 p-5 lg:p-7">
           {children}
         </main>
       </div>
