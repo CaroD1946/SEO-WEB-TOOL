@@ -67,7 +67,7 @@ services:
       - key: FRONTEND_URL
         value: https://carodlibrary.id.vn
       - key: CORS_ALLOWED_ORIGINS
-        value: http://localhost:5173,https://carodlibrary.id.vn
+        value: http://localhost:5173,https://carodlibrary.id.vn,https://www.carodlibrary.id.vn
       - key: PYTHON_ENGINE_URL
         sync: false
       - key: INTERNAL_ENGINE_SECRET
