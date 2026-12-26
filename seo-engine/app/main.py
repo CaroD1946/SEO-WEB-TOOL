@@ -13,7 +13,12 @@ from pydantic import BaseModel, Field, field_validator
 from app.security.ssrf import SSRFError
 from app.services.crawler import crawl_site
 from app.services.onpage_analyzer import analyze_html, analyze_url
-from app.services.serp_provider import check_serp_rank, suggest_keywords
+from app.services.serp_provider import (
+    check_serp_rank,
+    google_suggest_keywords,
+    suggest_keywords,
+)
+from app.services.technical_checks import run_technical_checks
 
 app = FastAPI(title="SEO Web Tool - Python SEO Engine", version="0.1.0")
 
@@ -90,6 +95,16 @@ class InternalTechnicalAuditRequest(BaseModel):
     max_pages: int = Field(default=50, ge=1, le=200)
     respect_robots: bool = Field(default=True)
     include_technical: bool = Field(default=True)
+
+
+class PublicSeoCheckRequest(BaseModel):
+    url: str = Field(..., min_length=1)
+    target_keyword: Optional[str] = None
+
+    @field_validator("url")
+    @classmethod
+    def _validate_url_non_blank(cls, v: str) -> str:
+        return _require_non_blank(v)
 
 
 def _verify_internal_secret(x_internal_secret: Optional[str]) -> None:
@@ -215,4 +230,83 @@ async def internal_technical_audit(
         raise HTTPException(status_code=400, detail=f"Blocked unsafe URL: {exc}") from exc
     except httpx.HTTPError as exc:
         raise HTTPException(status_code=502, detail=f"Crawl failed: {exc}") from exc
+
+
+@app.post("/keywords/google-suggest")
+async def keywords_google_suggest(payload: KeywordSuggestRequest) -> dict:
+    try:
+        return await google_suggest_keywords(
+            payload.keyword,
+            limit=payload.limit,
+            language=payload.language,
+            country=payload.country,
+        )
+    except httpx.HTTPError as exc:
+        raise HTTPException(status_code=502, detail=f"Google Suggest error: {exc}") from exc
+
+
+@app.post("/internal/google-suggest")
+async def internal_google_suggest(
+    payload: KeywordSuggestRequest,
+    x_internal_secret: Optional[str] = Header(default=None),
+) -> dict:
+    _verify_internal_secret(x_internal_secret)
+    try:
+        return await google_suggest_keywords(
+            payload.keyword,
+            limit=payload.limit,
+            language=payload.language,
+            country=payload.country,
+        )
+    except httpx.HTTPError as exc:
+        raise HTTPException(status_code=502, detail=f"Google Suggest error: {exc}") from exc
+
+
+@app.post("/internal/serp-check")
+async def internal_serp_check(
+    payload: SerpCheckRequest,
+    x_internal_secret: Optional[str] = Header(default=None),
+) -> dict:
+    _verify_internal_secret(x_internal_secret)
+    try:
+        return await check_serp_rank(
+            payload.keyword,
+            payload.domain,
+            language=payload.language,
+            country=payload.country,
+            mode="live",
+        )
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except httpx.HTTPError as exc:
+        raise HTTPException(status_code=502, detail=f"SERP provider error: {exc}") from exc
+
+
+@app.post("/internal/public-seo-check")
+async def internal_public_seo_check(
+    payload: PublicSeoCheckRequest,
+    x_internal_secret: Optional[str] = Header(default=None),
+) -> dict:
+    _verify_internal_secret(x_internal_secret)
+    try:
+        onpage = await analyze_url(payload.url, target_keyword=payload.target_keyword)
+        page_summary = [
+            {
+                "url": onpage.get("url") or payload.url,
+                "final_url": onpage.get("url") or payload.url,
+                "status_code": onpage.get("http_status"),
+                "redirects": onpage.get("redirects") or [],
+                "canonical": onpage.get("canonical"),
+                "meta_robots": onpage.get("meta_robots"),
+            }
+        ]
+        technical = await run_technical_checks(onpage.get("url") or payload.url, pages=page_summary)
+        return {
+            "onpage": onpage,
+            "technical": technical,
+        }
+    except SSRFError as exc:
+        raise HTTPException(status_code=400, detail=f"Blocked unsafe URL: {exc}") from exc
+    except httpx.HTTPError as exc:
+        raise HTTPException(status_code=502, detail=f"Upstream fetch failed: {exc}") from exc
 

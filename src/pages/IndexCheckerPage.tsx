@@ -13,8 +13,7 @@ import {
   CheckCircle2,
 } from "lucide-react";
 import { useDemo } from "@/context/DemoContext";
-import { mockInspectUrl } from "@/mock/indexing";
-import { api } from "@/services/api";
+import { api, type PublicIndexCheckResponse } from "@/services/api";
 import { mapIndexCheck } from "@/services/mappers";
 import type { IndexedUrlRecord, IndexStatus } from "@/types/seo";
 import { Badge } from "@/components/ui/Badge";
@@ -63,6 +62,8 @@ export function IndexCheckerPage() {
   const [bulkOpen, setBulkOpen] = useState(false);
   const [checking, setChecking] = useState(false);
   const [connectingGsc, setConnectingGsc] = useState(false);
+  const [publicResults, setPublicResults] = useState<IndexedUrlRecord[]>([]);
+  const [publicDetailsMap, setPublicDetailsMap] = useState<Record<string, PublicIndexCheckResponse>>({});
 
   useEffect(() => {
     if (searchParams.get("gsc") === "connected") {
@@ -79,8 +80,11 @@ export function IndexCheckerPage() {
   const [inspectItem, setInspectItem] = useState<IndexedUrlRecord | null>(null);
 
   const projectRecords = useMemo(
-    () => indexRecords.filter((r) => r.projectId === activeProject.id),
-    [indexRecords, activeProject.id]
+    () =>
+      isLiveMode
+        ? indexRecords.filter((r) => r.projectId === activeProject.id)
+        : publicResults,
+    [isLiveMode, indexRecords, activeProject.id, publicResults]
   );
 
   const summary = useMemo(() => {
@@ -145,6 +149,38 @@ export function IndexCheckerPage() {
     }
   };
 
+  const mapPublicToRecord = (res: PublicIndexCheckResponse): IndexedUrlRecord => {
+    const http = res.signals.http_status ?? null;
+    let indexStatus: IndexStatus = "Unknown";
+    if (res.google_serp.serp_checked) {
+      indexStatus = res.google_serp.indexed_on_google ? "Indexed" : "Not Indexed";
+    } else if (res.blocked_reason?.includes("robots.txt")) {
+      indexStatus = "Blocked by Robots.txt";
+    } else if (res.blocked_reason?.includes("Noindex")) {
+      indexStatus = "Noindex";
+    } else if (http && http >= 400) {
+      indexStatus = "Error";
+    } else if (res.is_indexable) {
+      indexStatus = "Unknown";
+    }
+    return {
+      id: `pub-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      projectId: "0",
+      url: res.url,
+      indexStatus,
+      httpStatus: http || 0,
+      lastCrawl: new Date().toLocaleString("vi-VN"),
+      coverageState: res.google_serp.serp_checked
+        ? res.google_serp.indexed_on_google
+          ? `Có trên Google Search (${res.google_serp.results_count ?? 1}+ kết quả)`
+          : "Chưa thấy kết quả site: trên Google"
+        : res.is_indexable
+          ? "Indexable (HTTP 200 & không chặn noindex/robots)"
+          : res.blocked_reason || "Bị chặn lập chỉ mục",
+      issue: res.blocked_reason || (res.google_serp.serp_checked ? "—" : "Cần GSC hoặc Serper API để xác nhận đã lên Google"),
+    };
+  };
+
   const handleSingleCheck = async (e: React.FormEvent) => {
     e.preventDefault();
     const raw = singleUrl.trim();
@@ -154,22 +190,29 @@ export function IndexCheckerPage() {
     }
     const normalized = raw.startsWith("http")
       ? raw
-      : `https://${activeProject.domain}${raw.startsWith("/") ? raw : `/${raw}`}`;
+      : isLiveMode
+        ? `https://${activeProject.domain}${raw.startsWith("/") ? raw : `/${raw}`}`
+        : `https://${raw}`;
 
     if (!isLiveMode) {
       setChecking(true);
-      setTimeout(() => {
-        const record = mockInspectUrl(activeProject.id, normalized);
-        addIndexRecords([record]);
-        setChecking(false);
+      try {
+        const res = await api.publicTools.indexCheck({ url: normalized });
+        const rec = mapPublicToRecord(res);
+        setPublicResults((prev) => [rec, ...prev]);
+        setPublicDetailsMap((prev) => ({ ...prev, [rec.id]: res }));
         setSingleUrl("");
-        addToast("Đã kiểm tra URL (Mô phỏng)", `${record.url} → ${record.indexStatus}`);
-      }, 550);
+        addToast("Đã kiểm tra Indexability thật", `${res.url} → ${rec.coverageState}`);
+      } catch (err) {
+        addToast("Lỗi kiểm tra URL", err instanceof Error ? err.message : "Không thể kiểm tra URL.", "error");
+      } finally {
+        setChecking(false);
+      }
       return;
     }
 
     if (!gscConnected) {
-      addToast("Chưa liên kết Google Search Console", "Nhấn 'Kết nối Google Search Console' trước khi kiểm tra thật.", "warning");
+      addToast("Chưa liên kết Google Search Console", "Nhấn 'Kết nối Google Search Console' trước khi kiểm tra qua GSC.", "warning");
       return;
     }
 
@@ -208,19 +251,31 @@ export function IndexCheckerPage() {
     const normalizedList = lines.map((line) =>
       line.startsWith("http")
         ? line
-        : `https://${activeProject.domain}${line.startsWith("/") ? line : `/${line}`}`
+        : isLiveMode
+          ? `https://${activeProject.domain}${line.startsWith("/") ? line : `/${line}`}`
+          : `https://${line}`
     );
 
     if (!isLiveMode) {
       setChecking(true);
-      setTimeout(() => {
-        const newRecords = normalizedList.map((url) => mockInspectUrl(activeProject.id, url));
-        addIndexRecords(newRecords);
-        setChecking(false);
+      try {
+        const settled = await Promise.all(
+          normalizedList.slice(0, 10).map((url) => api.publicTools.indexCheck({ url }))
+        );
+        const mapped = settled.map((res) => {
+          const rec = mapPublicToRecord(res);
+          setPublicDetailsMap((prev) => ({ ...prev, [rec.id]: res }));
+          return rec;
+        });
+        setPublicResults((prev) => [...mapped, ...prev]);
         setBulkOpen(false);
         setBulkText("");
-        addToast("Hoàn tất Bulk Check (Mock)", `Đã mô phỏng kiểm tra ${newRecords.length} URLs.`);
-      }, 700);
+        addToast("Hoàn tất Bulk Check thật", `Đã kiểm tra ${mapped.length} URLs.`);
+      } catch (err) {
+        addToast("Lỗi Bulk Check", err instanceof Error ? err.message : "Không thể kiểm tra danh sách URL.", "error");
+      } finally {
+        setChecking(false);
+      }
       return;
     }
 
@@ -276,8 +331,9 @@ export function IndexCheckerPage() {
             Index Checker
           </h1>
           <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-            Dự án: <strong>{activeProject.domain}</strong> • Thử nhập URL chứa{" "}
-            <code>/admin</code>, <code>/draft</code>, <code>/404</code>, <code>/new</code> để xem trạng thái mẫu
+            {isLiveMode
+              ? `Dự án: ${activeProject.domain} • Kiểm tra bằng Google Search Console URL Inspection API`
+              : "Kiểm tra Indexability (HTTP Status, robots.txt, Meta Noindex, Canonical & Google site:) cho URL bất kỳ"}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -319,7 +375,7 @@ export function IndexCheckerPage() {
       </div>
 
       <DemoBanner
-        message="Mô phỏng kiểm tra tình trạng lập chỉ mục URL theo logic quy tắc mẫu. KHÔNG gọi Google Search Console URL Inspection API."
+        message="Kiểm tra Indexability kỹ thuật & truy vấn site: trên Google cho bất kỳ URL nào. Đăng nhập tài khoản để dùng Google Search Console URL Inspection API."
         liveMessage="Kết nối Google Search Console URL Inspection API thật (OAuth 2.0, giới hạn Quota Guard 2.000 lượt/ngày/website)."
       />
 
@@ -353,7 +409,11 @@ export function IndexCheckerPage() {
             type="text"
             value={singleUrl}
             onChange={(e) => setSingleUrl(e.target.value)}
-            placeholder={`Nhập URL cần kiểm tra mô phỏng (vd: https://${activeProject.domain}/draft-bai-viet hoặc /san-pham-404)`}
+            placeholder={
+              isLiveMode
+                ? `Nhập URL thuộc ${activeProject.domain} cần kiểm tra GSC`
+                : "Nhập URL bất kỳ cần kiểm tra Index (vd: https://carodlibrary.id.vn)"
+            }
             className="flex-1 rounded-md border border-slate-200 bg-slate-50/70 px-3 py-1.5 text-sm outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-800"
           />
           <button
@@ -467,7 +527,11 @@ export function IndexCheckerPage() {
                         <button
                           type="button"
                           onClick={() => {
-                            deleteIndexRecord(rec.id);
+                            if (isLiveMode) {
+                              deleteIndexRecord(rec.id);
+                            } else {
+                              setPublicResults((prev) => prev.filter((item) => item.id !== rec.id));
+                            }
                             addToast("Đã xóa dòng kiểm tra", rec.url, "info");
                           }}
                           className="rounded p-1.5 text-slate-500 hover:bg-rose-50 hover:text-rose-600"
@@ -489,15 +553,19 @@ export function IndexCheckerPage() {
       <Modal
         open={bulkOpen}
         onClose={() => setBulkOpen(false)}
-        title="Bulk URL Input (Mô phỏng)"
-        subtitle="Nhập tối đa 20 URL (mỗi dòng 1 URL). Không gọi Google Search Console API."
+        title="Bulk URL Input"
+        subtitle={
+          isLiveMode
+            ? "Nhập tối đa 20 URL (mỗi dòng 1 URL) để kiểm tra qua Google Search Console."
+            : "Nhập tối đa 10 URL (mỗi dòng 1 URL) để kiểm tra Indexability thật."
+        }
       >
         <div className="space-y-4">
           <textarea
             rows={7}
             value={bulkText}
             onChange={(e) => setBulkText(e.target.value)}
-            placeholder={`https://${activeProject.domain}/trang-moi\nhttps://${activeProject.domain}/admin/login\nhttps://${activeProject.domain}/bai-viet-404\nhttps://${activeProject.domain}/draft-promo`}
+            placeholder={`https://carodlibrary.id.vn/\nhttps://carodlibrary.id.vn/seo-checker`}
             className="w-full rounded-md border border-slate-200 p-3 font-mono text-xs outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-800"
           />
           <div className="flex justify-end gap-2">
@@ -511,9 +579,10 @@ export function IndexCheckerPage() {
             <button
               type="button"
               onClick={handleBulkCheck}
-              className="rounded-md bg-indigo-600 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-indigo-700"
+              disabled={checking}
+              className="rounded-md bg-indigo-600 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-indigo-700 disabled:opacity-60"
             >
-              Chạy Bulk Check (Mock)
+              {checking ? "Đang kiểm tra..." : "Chạy Bulk Check"}
             </button>
           </div>
         </div>
@@ -523,7 +592,7 @@ export function IndexCheckerPage() {
       <Modal
         open={!!inspectItem}
         onClose={() => setInspectItem(null)}
-        title="Chi tiết kiểm tra URL (Mô phỏng)"
+        title="Chi tiết kiểm tra URL"
         subtitle={inspectItem?.url}
       >
         {inspectItem && (
@@ -532,8 +601,35 @@ export function IndexCheckerPage() {
               <Badge variant={getStatusBadgeVariant(inspectItem.indexStatus)}>
                 {inspectItem.indexStatus}
               </Badge>
-              <Badge variant="demo">Mock Inspection Result</Badge>
+              <Badge variant="info">
+                {isLiveMode ? "Google Search Console" : "Live Indexability Check"}
+              </Badge>
             </div>
+            {publicDetailsMap[inspectItem.id] && (
+              <div className="space-y-1.5 rounded border border-slate-200 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-800/60">
+                <p>
+                  HTTPS:{" "}
+                  <strong>{publicDetailsMap[inspectItem.id].signals.https ? "Có" : "Không"}</strong>{" "}
+                  • Meta Robots:{" "}
+                  <strong>{publicDetailsMap[inspectItem.id].signals.meta_robots || "index, follow"}</strong>
+                </p>
+                {publicDetailsMap[inspectItem.id].signals.canonical && (
+                  <p className="truncate">
+                    Canonical: <code className="text-[11px]">{publicDetailsMap[inspectItem.id].signals.canonical}</code>
+                  </p>
+                )}
+                {publicDetailsMap[inspectItem.id].google_serp.serp_checked && (
+                  <p>
+                    Google Search <code>{publicDetailsMap[inspectItem.id].google_serp.query}</code>:{" "}
+                    <strong>
+                      {publicDetailsMap[inspectItem.id].google_serp.indexed_on_google
+                        ? "Đã xuất hiện trên Google"
+                        : "Chưa thấy trên kết quả tìm kiếm"}
+                    </strong>
+                  </p>
+                )}
+              </div>
+            )}
             <div className="space-y-2 rounded-md border border-slate-200 bg-slate-50 p-3.5 dark:border-slate-800 dark:bg-slate-800">
               <p><strong>HTTP Status:</strong> {inspectItem.httpStatus}</p>
               <p><strong>Coverage State:</strong> {inspectItem.coverageState}</p>

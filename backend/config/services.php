@@ -57,4 +57,9 @@ return [
         'timeout' => (int) env('PYTHON_ENGINE_TIMEOUT', 60),
     ],
 
+    'serp' => [
+        'api_key' => env('SERP_API_KEY', ''),
+        'api_url' => env('SERP_API_URL', 'https://google.serper.dev/search'),
+    ],
+
 ];

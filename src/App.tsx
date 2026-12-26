@@ -2,6 +2,7 @@ import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { DemoProvider } from "@/context/DemoContext";
 import { DashboardLayout } from "@/layouts/DashboardLayout";
 import { OverviewPage } from "@/pages/OverviewPage";
+import { PublicSeoCheckerPage } from "@/pages/PublicSeoCheckerPage";
 import { ProjectsPage } from "@/pages/ProjectsPage";
 import { RankTrackerPage } from "@/pages/RankTrackerPage";
 import { IndexCheckerPage } from "@/pages/IndexCheckerPage";
@@ -20,6 +21,7 @@ export function App() {
         <DashboardLayout>
           <Routes>
             <Route path="/" element={<OverviewPage />} />
+            <Route path="/seo-checker" element={<PublicSeoCheckerPage />} />
             <Route path="/projects" element={<ProjectsPage />} />
             <Route path="/rank-tracker" element={<RankTrackerPage />} />
             <Route path="/index-checker" element={<IndexCheckerPage />} />

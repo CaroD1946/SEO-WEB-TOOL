@@ -48,6 +48,8 @@ export function mapWebsiteToProject(
     avgPosition?: number | null;
     indexedPages?: number;
     crawledUrls?: number;
+    organicClicks?: number | null;
+    organicImpressions?: number | null;
   }
 ): SeoProject {
   const score = site.seo_score ?? 0;
@@ -64,8 +66,8 @@ export function mapWebsiteToProject(
     domain: site.domain,
     description: site.description || site.base_url,
     seoScore: score,
-    organicClicks: 0,
-    organicImpressions: 0,
+    organicClicks: extras?.organicClicks ?? 0,
+    organicImpressions: extras?.organicImpressions ?? 0,
     avgPosition: extras?.avgPosition ?? 0,
     totalKeywords: extras?.totalKeywords ?? 0,
     indexedPages: extras?.indexedPages ?? site.indexed_pages ?? 0,
@@ -73,7 +75,7 @@ export function mapWebsiteToProject(
     crawledUrls: extras?.crawledUrls ?? site.total_pages ?? 0,
     lastAudit: formatShortDate(site.last_audit_at || site.created_at),
     status,
-    isDemoData: true,
+    isDemoData: false,
   };
 }
 

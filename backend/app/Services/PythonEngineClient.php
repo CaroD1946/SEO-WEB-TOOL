@@ -29,6 +29,15 @@ class PythonEngineClient
      * @param  array<string, mixed>  $payload
      * @return array<string, mixed>
      */
+    public function publicSeoCheck(array $payload): array
+    {
+        return $this->post('/internal/public-seo-check', $payload);
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     * @return array<string, mixed>
+     */
     protected function post(string $path, array $payload): array
     {
         $baseUrl = (string) config('services.python_engine.url');

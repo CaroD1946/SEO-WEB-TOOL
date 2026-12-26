@@ -2,9 +2,8 @@ import { useMemo, useState } from "react";
 import type { EChartsOption } from "echarts";
 import { Smartphone, Monitor, Play, Loader2, Zap, ChevronDown, ChevronUp } from "lucide-react";
 import { useDemo } from "@/context/DemoContext";
-import { INITIAL_PAGESPEED_DATA } from "@/mock/pagespeed";
 import { api } from "@/services/api";
-import { emptyPageSpeedDevice } from "@/services/mappers";
+import { emptyPageSpeedDevice, mapPageSpeedReport } from "@/services/mappers";
 import { pollAuditJob } from "@/hooks/useJobPolling";
 import { Badge } from "@/components/ui/Badge";
 import { DemoBanner } from "@/components/ui/DemoBanner";
@@ -15,13 +14,17 @@ export function PageSpeedPage() {
   const {
     activeProject,
     pagespeedMap,
-    updatePageSpeedDevice,
     refreshLiveProjectData,
     isLiveMode,
     addToast,
     theme,
   } = useDemo();
   const [device, setDevice] = useState<"mobile" | "desktop">("mobile");
+  const [publicUrl, setPublicUrl] = useState("https://carodlibrary.id.vn");
+  const [publicResults, setPublicResults] = useState<{
+    mobile?: ReturnType<typeof emptyPageSpeedDevice>;
+    desktop?: ReturnType<typeof emptyPageSpeedDevice>;
+  }>({});
   const [running, setRunning] = useState(false);
   const [jobProgress, setJobProgress] = useState<number>(0);
   const [expandedOpp, setExpandedOpp] = useState<string | null>(null);
@@ -33,7 +36,12 @@ export function PageSpeedPage() {
         mobile: emptyPageSpeedDevice(),
         desktop: emptyPageSpeedDevice(),
       }
-    : pagespeedMap[activeProject.id] || INITIAL_PAGESPEED_DATA["proj-zkar"];
+    : {
+        projectId: "0",
+        sampleUrl: publicUrl,
+        mobile: publicResults.mobile || emptyPageSpeedDevice(),
+        desktop: publicResults.desktop || emptyPageSpeedDevice(),
+      };
   const report = projectData[device];
   const isDark = theme === "dark";
 
@@ -113,29 +121,37 @@ export function PageSpeedPage() {
 
   const handleRunAnalysis = async () => {
     if (!isLiveMode) {
+      const target = publicUrl.trim();
+      if (!target) {
+        addToast("Chưa nhập URL", "Vui lòng nhập URL cần đo PageSpeed.", "warning");
+        return;
+      }
+      const normalized = /^https?:\/\//i.test(target) ? target : `https://${target}`;
       setRunning(true);
-      setTimeout(() => {
-        updatePageSpeedDevice(activeProject.id, device, (prev) => {
-          const delta = prev.scorePerformance < 96 ? 2 : -1;
-          const nextPerf = Math.max(55, Math.min(99, prev.scorePerformance + delta));
-          const nextSeo = Math.max(70, Math.min(100, prev.scoreSeo + (delta > 0 ? 1 : 0)));
-          return {
-            ...prev,
-            scorePerformance: nextPerf,
-            scoreSeo: nextSeo,
-            lastAnalyzed: "Vừa phân tích lại (Mock)",
-            history: [
-              ...prev.history.slice(-4),
-              { date: "Hôm nay", performance: nextPerf, seo: nextSeo },
-            ],
-          };
+      try {
+        const res = await api.publicTools.seoCheck({
+          url: normalized,
+          strategy: device,
+          force_refresh: true,
         });
-        setRunning(false);
+        const mapped = mapPageSpeedReport(res.lighthouse);
+        setPublicResults((prev) => ({
+          ...prev,
+          [device]: mapped,
+        }));
         addToast(
-          "Hoàn tất mô phỏng PageSpeed",
-          `Đã cập nhật kết quả ${device === "mobile" ? "Mobile" : "Desktop"} cho ${activeProject.domain} (Mock Data).`
+          "Hoàn tất Google PageSpeed thật",
+          `${normalized} (${device}): Performance ${mapped.scorePerformance}/100, SEO ${mapped.scoreSeo}/100.`
         );
-      }, 1000);
+      } catch (err) {
+        addToast(
+          "Lỗi Google PageSpeed API",
+          err instanceof Error ? err.message : "Không thể phân tích URL.",
+          "error"
+        );
+      } finally {
+        setRunning(false);
+      }
       return;
     }
 
@@ -179,7 +195,7 @@ export function PageSpeedPage() {
             PageSpeed Analyzer
           </h1>
           <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-            URL mẫu:{" "}
+            URL:{" "}
             <span className="font-mono font-medium text-indigo-600 dark:text-indigo-400">
               {projectData.sampleUrl}
             </span>{" "}
@@ -188,6 +204,15 @@ export function PageSpeedPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {!isLiveMode && (
+            <input
+              type="text"
+              value={publicUrl}
+              onChange={(e) => setPublicUrl(e.target.value)}
+              placeholder="https://example.com"
+              className="w-56 rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-900"
+            />
+          )}
           <div className="inline-flex rounded-md border border-slate-200 bg-white p-0.5 dark:border-slate-700 dark:bg-slate-900">
             <button
               type="button"
@@ -224,7 +249,7 @@ export function PageSpeedPage() {
             {running ? (
               <>
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />{" "}
-                {isLiveMode ? `Đang đo Google PSI (${jobProgress}%)...` : "Đang phân tích (Mock)..."}
+                {isLiveMode ? `Đang đo Google PSI (${jobProgress}%)...` : "Đang đo Google PSI..."}
               </>
             ) : (
               <>
@@ -236,8 +261,8 @@ export function PageSpeedPage() {
       </div>
 
       <DemoBanner
-        message="Giao diện lấy cảm hứng từ Google PageSpeed Insights & Lighthouse. Toàn bộ điểm số và Core Web Vitals là Mock Data — KHÔNG gọi Google PageSpeed Insights API."
-        liveMessage="Đang kết nối Google PageSpeed Insights API v5 qua Redis Queue và lưu kết quả Core Web Vitals vào PostgreSQL."
+        message="Đo tốc độ tải trang và 5 chỉ số Core Web Vitals trực tiếp qua Google PageSpeed Insights API v5 (không cần đăng nhập)."
+        liveMessage="Đang kết nối Google PageSpeed Insights API v5 qua Queue và lưu kết quả Core Web Vitals vào PostgreSQL."
       />
 
       {/* Unified Lighthouse Scores + Core Web Vitals Panel */}

@@ -18,7 +18,7 @@ import {
   ChevronRight,
 } from "lucide-react";
 import { useDemo } from "@/context/DemoContext";
-import { getPerformanceSeries } from "@/mock/projects";
+import { PublicSeoCheckerPage } from "@/pages/PublicSeoCheckerPage";
 import type { OverviewIssue, TimeRange } from "@/types/seo";
 import { Badge } from "@/components/ui/Badge";
 import { Modal } from "@/components/ui/Modal";
@@ -35,20 +35,19 @@ const TIME_RANGES: { key: TimeRange; label: string }[] = [
 ];
 
 export function OverviewPage() {
-  const { activeProject, rankings, overviewIssues, activities, isLiveMode, theme } = useDemo();
+  const { activeProject, rankings, overviewIssues, activities, isLiveMode, gscConnected, gscAnalytics, theme } = useDemo();
   const [range, setRange] = useState<TimeRange>("30d");
   const [selectedIssue, setSelectedIssue] = useState<OverviewIssue | null>(null);
   const navigate = useNavigate();
 
-  const perfPoints = useMemo(
-    () => getPerformanceSeries(activeProject, range),
-    [activeProject, range]
-  );
+  const perfPoints = useMemo(() => {
+    const rows = gscAnalytics?.timeseries || [];
+    const limit = range === "7d" ? 7 : range === "90d" ? 90 : range === "12m" ? 365 : 30;
+    return rows.slice(-limit);
+  }, [gscAnalytics, range]);
 
   const projectKeywords = useMemo(() => {
-    const list = rankings.filter((k) => k.projectId === activeProject.id);
-    if (list.length > 0) return list.slice(0, 6);
-    return rankings.slice(0, 3);
+    return rankings.filter((k) => k.projectId === activeProject.id).slice(0, 6);
   }, [rankings, activeProject.id]);
 
   const projectIssues = useMemo(
@@ -202,7 +201,7 @@ export function OverviewPage() {
           symbolSize: 5,
           itemStyle: { color: "#16a34a" },
           lineStyle: { type: "dashed", width: 2 },
-          data: perfPoints.map((p) => p.avgPosition),
+          data: perfPoints.map((p) => p.position),
         },
       ],
     }),
@@ -234,6 +233,10 @@ export function OverviewPage() {
     }),
     [issueCounts, isDark]
   );
+
+  if (!isLiveMode) {
+    return <PublicSeoCheckerPage />;
+  }
 
   const indexPct = Math.round(
     (activeProject.indexedPages / Math.max(activeProject.totalPages, 1)) * 100
@@ -294,16 +297,16 @@ export function OverviewPage() {
         items={[
           {
             label: "Organic Clicks",
-            value: activeProject.organicClicks.toLocaleString("vi-VN"),
-            trend: isLiveMode ? "Chờ đồng bộ GSC Analytics" : "+12.4% (Mock)",
-            trendTone: isLiveMode ? "neutral" : "positive",
+            value: gscAnalytics?.has_data ? activeProject.organicClicks.toLocaleString("vi-VN") : "—",
+            trend: gscAnalytics?.has_data ? "Dữ liệu GSC thật" : gscConnected ? "Chờ dữ liệu GSC" : "Chưa nối GSC",
+            trendTone: gscAnalytics?.has_data ? "positive" : "neutral",
             icon: MousePointerClick,
           },
           {
             label: "Impressions",
-            value: activeProject.organicImpressions.toLocaleString("vi-VN"),
-            trend: isLiveMode ? "Chờ đồng bộ GSC Analytics" : "+8.7% (Mock)",
-            trendTone: isLiveMode ? "neutral" : "positive",
+            value: gscAnalytics?.has_data ? activeProject.organicImpressions.toLocaleString("vi-VN") : "—",
+            trend: gscAnalytics?.has_data ? "Dữ liệu GSC thật" : gscConnected ? "Chờ dữ liệu GSC" : "Chưa nối GSC",
+            trendTone: gscAnalytics?.has_data ? "positive" : "neutral",
             icon: Eye,
           },
           {
@@ -346,10 +349,10 @@ export function OverviewPage() {
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                {isLiveMode ? "SEO Performance Trend (Demo Series)" : "SEO Performance Trend (Mock Data)"}
+                Google Search Console Performance Trend
               </h2>
               <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                Biến động Organic Clicks, Impressions và Average Position theo khoảng thời gian
+                Biến động Organic Clicks, Impressions và Average Position thật từ Google Search Console
               </p>
             </div>
 
@@ -372,7 +375,27 @@ export function OverviewPage() {
             </div>
           </div>
 
-          <EChartBox option={performanceOption} height={285} />
+          {perfPoints.length > 0 ? (
+            <EChartBox option={performanceOption} height={285} />
+          ) : (
+            <div className="flex h-[285px] flex-col items-center justify-center rounded border border-dashed border-slate-200 px-6 text-center dark:border-slate-800">
+              <p className="text-sm font-medium text-slate-700 dark:text-slate-200">
+                {gscConnected
+                  ? gscAnalytics?.error || "Property này chưa có dữ liệu Search Analytics trong khoảng thời gian đã chọn."
+                  : "Chưa kết nối Google Search Console"}
+              </p>
+              <p className="mt-1 max-w-md text-xs text-slate-500">
+                Kết nối Google Search Console ở trang Index Checker để kéo số liệu Clicks, Impressions và Position thật từ Google (không dùng dữ liệu ảo).
+              </p>
+              <button
+                type="button"
+                onClick={() => navigate("/index-checker")}
+                className="mt-3 rounded-md bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-indigo-700"
+              >
+                Đi tới Index Checker &amp; GSC →
+              </button>
+            </div>
+          )}
         </div>
 
         <div className="flex flex-col justify-between p-5 lg:col-span-3">

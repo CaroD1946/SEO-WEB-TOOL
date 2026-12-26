@@ -17,6 +17,7 @@ import {
   setApiBaseUrl,
   setAuthToken,
   setUnauthorizedHandler,
+  type ApiGscAnalytics,
   type ApiUser,
 } from "@/services/api";
 import {
@@ -110,9 +111,9 @@ function getInitialState(): PersistedState {
 
 const EMPTY_LIVE_PROJECT: SeoProject = {
   id: "0",
-  name: "Chưa có website",
-  domain: "chua-co-website.example",
-  description: "Nhấn Add New Project để thêm website đầu tiên vào PostgreSQL.",
+  name: "Public Live Tools",
+  domain: "Public Mode (Chưa đăng nhập)",
+  description: "Chạy kiểm tra trực tiếp không cần đăng nhập hoặc đăng nhập để lưu dự án vào PostgreSQL.",
   seoScore: 0,
   organicClicks: 0,
   organicImpressions: 0,
@@ -123,7 +124,7 @@ const EMPTY_LIVE_PROJECT: SeoProject = {
   crawledUrls: 0,
   lastAudit: "Chưa kiểm tra",
   status: "Healthy",
-  isDemoData: true,
+  isDemoData: false,
 };
 
 interface DemoContextValue extends PersistedState {
@@ -132,6 +133,7 @@ interface DemoContextValue extends PersistedState {
   isLiveMode: boolean;
   authUser: ApiUser | null;
   gscConnected: boolean;
+  gscAnalytics: ApiGscAnalytics | null;
   liveQuotaRemaining: number | null;
   liveLoading: boolean;
   authModalOpen: boolean;
@@ -192,6 +194,7 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
 
   const [authUser, setAuthUser] = useState<ApiUser | null>(null);
   const [gscConnected, setGscConnected] = useState(false);
+  const [gscAnalytics, setGscAnalytics] = useState<ApiGscAnalytics | null>(null);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [liveLoading, setLiveLoading] = useState(false);
   const [liveProjects, setLiveProjects] = useState<SeoProject[]>([]);
@@ -226,7 +229,7 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
       setAuthToken(null);
       setAuthUser(null);
       setGscConnected(false);
-      addToast("Phiên đăng nhập hết hạn", "Đã chuyển về chế độ Demo Mock Data.", "warning");
+      addToast("Phiên đăng nhập hết hạn", "Vui lòng đăng nhập lại để đồng bộ dữ liệu dự án.", "warning");
     });
     return () => setUnauthorizedHandler(null);
   }, [addToast]);
@@ -265,6 +268,7 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
       setLiveOverviewIssues(overview);
 
       setLiveActivities((overviewRes.recent_jobs || []).map((j) => mapJobToActivity(siteId, j)));
+      setGscAnalytics(overviewRes.gsc_analytics ?? null);
 
       setLiveProjects((prev) =>
         prev.map((p) =>
@@ -274,6 +278,8 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
                 avgPosition: overviewRes.kpis.average_position,
                 indexedPages: overviewRes.kpis.indexed_pages,
                 crawledUrls: overviewRes.kpis.total_crawled_urls,
+                organicClicks: overviewRes.kpis.organic_clicks ?? 0,
+                organicImpressions: overviewRes.kpis.organic_impressions ?? 0,
               })
             : p
         )
@@ -370,9 +376,10 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
     setAuthToken(null);
     setAuthUser(null);
     setGscConnected(false);
+    setGscAnalytics(null);
     setLiveProjects([]);
     setLiveActiveId("");
-    addToast("Đã ngắt kết nối Live API", "Ứng dụng đã quay lại Demo Mode – Mock Data.", "info");
+    addToast("Đã đăng xuất", "Đang ở chế độ Public Live Tools.", "info");
   };
 
   useEffect(() => {
@@ -392,10 +399,14 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
     }
   }, [state]);
 
-  const currentProjects = isLiveMode ? (liveProjects.length > 0 ? liveProjects : [EMPTY_LIVE_PROJECT]) : state.projects;
+  const currentProjects = isLiveMode
+    ? liveProjects.length > 0
+      ? liveProjects
+      : [EMPTY_LIVE_PROJECT]
+    : [EMPTY_LIVE_PROJECT];
   const activeProject = isLiveMode
     ? currentProjects.find((p) => p.id === liveActiveId) || currentProjects[0]
-    : state.projects.find((p) => p.id === state.activeProjectId) || state.projects[0];
+    : EMPTY_LIVE_PROJECT;
 
   const toggleTheme = () => {
     setState((prev) => ({
@@ -769,16 +780,18 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
         projects: currentProjects,
         activeProjectId: activeProject.id,
         activeProject,
-        rankings: isLiveMode ? liveRankings : state.rankings,
-        indexRecords: isLiveMode ? liveIndexRecords : state.indexRecords,
-        pagespeedMap: isLiveMode ? livePagespeedMap : state.pagespeedMap,
-        technicalIssues: isLiveMode ? liveTechnicalIssues : state.technicalIssues,
-        overviewIssues: isLiveMode ? liveOverviewIssues : state.overviewIssues,
-        activities: isLiveMode ? liveActivities : state.activities,
+        rankings: isLiveMode ? liveRankings : [],
+        indexRecords: isLiveMode ? liveIndexRecords : [],
+        pagespeedMap: isLiveMode ? livePagespeedMap : {},
+        technicalIssues: isLiveMode ? liveTechnicalIssues : [],
+        overviewIssues: isLiveMode ? liveOverviewIssues : [],
+        activities: isLiveMode ? liveActivities : [],
+        competitors: [],
         toasts,
         isLiveMode,
         authUser,
         gscConnected,
+        gscAnalytics,
         liveQuotaRemaining,
         liveLoading,
         authModalOpen,

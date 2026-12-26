@@ -12,10 +12,13 @@ import {
   ArrowDownRight,
   Minus,
   ArrowUpDown,
+  RefreshCw,
+  Loader2,
+  ExternalLink,
+  Globe,
 } from "lucide-react";
 import { useDemo } from "@/context/DemoContext";
-import { createMockKeywordEntry } from "@/mock/rankings";
-import { api } from "@/services/api";
+import { api, type PublicSerpCheckResponse } from "@/services/api";
 import { mapKeyword } from "@/services/mappers";
 import type { SearchIntent, TrackedKeyword } from "@/types/seo";
 import { Badge } from "@/components/ui/Badge";
@@ -36,10 +39,11 @@ export function RankTrackerPage() {
   const {
     activeProject,
     rankings,
-    addKeyword,
     addKeywordAsync,
     deleteKeywordAsync,
+    refreshLiveProjectData,
     isLiveMode,
+    setAuthModalOpen,
     addToast,
     theme,
   } = useDemo();
@@ -54,6 +58,16 @@ export function RankTrackerPage() {
   const [selectedKw, setSelectedKw] = useState<TrackedKeyword | null>(null);
   const [detailModalKw, setDetailModalKw] = useState<TrackedKeyword | null>(null);
   const [addOpen, setAddOpen] = useState(false);
+
+  const [quickKeyword, setQuickKeyword] = useState("");
+  const [quickDomain, setQuickDomain] = useState(() =>
+    isLiveMode && activeProject.id !== "0" ? activeProject.domain : "carodlibrary.id.vn"
+  );
+  const [quickCountry, setQuickCountry] = useState("VN");
+  const [quickLoading, setQuickLoading] = useState(false);
+  const [quickError, setQuickError] = useState<string | null>(null);
+  const [quickResult, setQuickResult] = useState<PublicSerpCheckResponse | null>(null);
+  const [checkingKeywordId, setCheckingKeywordId] = useState<string | null>(null);
 
   const {
     register,
@@ -159,7 +173,7 @@ export function RankTrackerPage() {
       },
       series: [
         {
-          name: `${chartKeyword.keyword} (Mock)`,
+          name: chartKeyword.keyword,
           type: "line",
           smooth: true,
           symbolSize: 7,
@@ -180,22 +194,61 @@ export function RankTrackerPage() {
     }
   };
 
+  const handleQuickSerpCheck = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!quickKeyword.trim() || !quickDomain.trim()) {
+      addToast("Thiếu thông tin", "Vui lòng nhập từ khóa và domain cần kiểm tra.", "warning");
+      return;
+    }
+    setQuickLoading(true);
+    setQuickError(null);
+    try {
+      const res = await api.publicTools.serpCheck({
+        keyword: quickKeyword.trim(),
+        domain: quickDomain.trim(),
+        country: quickCountry,
+        language: quickCountry === "VN" ? "vi" : "en",
+      });
+      setQuickResult(res);
+      addToast(
+        "Đã kiểm tra thứ hạng Google thật",
+        res.position ? `"${res.keyword}" đang đứng vị trí #${res.position}` : `"${res.keyword}" nằm ngoài Top 100 Google.`
+      );
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Không thể kiểm tra thứ hạng.";
+      setQuickError(msg);
+      addToast("Chưa kiểm tra được SERP", msg, "warning");
+    } finally {
+      setQuickLoading(false);
+    }
+  };
+
+  const handleCheckTrackedRank = async (kw: TrackedKeyword) => {
+    setCheckingKeywordId(kw.id);
+    try {
+      const res = await api.keywords.checkRank(kw.id);
+      await refreshLiveProjectData(activeProject.id);
+      setQuickResult(res.serp);
+      addToast(
+        "Đã cập nhật thứ hạng Google thật",
+        res.serp.position
+          ? `"${kw.keyword}" hiện đứng vị trí #${res.serp.position}`
+          : `"${kw.keyword}" nằm ngoài Top 100`
+      );
+    } catch (err) {
+      addToast(
+        "Chưa kiểm tra được thứ hạng",
+        err instanceof Error ? err.message : "Hãy kiểm tra cấu hình SERP_API_KEY.",
+        "warning"
+      );
+    } finally {
+      setCheckingKeywordId(null);
+    }
+  };
+
   const onAddSubmit = async (values: AddKwValues) => {
     if (!isLiveMode) {
-      const newKw = createMockKeywordEntry(
-        activeProject.id,
-        values.keyword,
-        values.country,
-        values.device
-      );
-      addKeyword(newKw);
-      setSelectedKw(newKw);
-      setAddOpen(false);
-      reset();
-      addToast(
-        "Đã thêm từ khóa (Mock)",
-        `"${newKw.keyword}" – vị trí giả lập #${newKw.position} (${newKw.device}, ${newKw.country})`
-      );
+      setAuthModalOpen(true);
       return;
     }
 
@@ -247,13 +300,112 @@ export function RankTrackerPage() {
       </div>
 
       <DemoBanner
-        message="Dữ liệu mô phỏng (Mock Data) – Thứ hạng hiển thị là dữ liệu giả lập minh họa giao diện, KHÔNG phải thứ hạng Google Search thực tế."
-        liveMessage="Đang quản lý danh sách từ khóa và lịch sử biến động lưu trong PostgreSQL."
+        message="Kiểm tra thứ hạng Google thật ngay bên dưới bằng Serper.dev không cần đăng nhập. Đăng nhập nếu bạn muốn lưu danh sách từ khóa & biểu đồ lịch sử vào PostgreSQL."
+        liveMessage="Đang quản lý danh sách từ khóa lưu trong PostgreSQL và kiểm tra thứ hạng Google thật qua Serper.dev."
       />
+
+      {/* Instant Public Google SERP Rank Checker */}
+      <form
+        onSubmit={handleQuickSerpCheck}
+        className="rounded-md border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900"
+      >
+        <div className="mb-2.5 flex items-center justify-between gap-2">
+          <h2 className="flex items-center gap-1.5 text-sm font-semibold text-slate-900 dark:text-white">
+            <Globe className="h-4 w-4 text-indigo-500" />
+            Kiểm tra thứ hạng Google thật (Live SERP Top 100)
+          </h2>
+          <Badge variant="info">Serper.dev Google SERP</Badge>
+        </div>
+        <div className="grid gap-2.5 md:grid-cols-12">
+          <input
+            type="text"
+            value={quickKeyword}
+            onChange={(e) => setQuickKeyword(e.target.value)}
+            placeholder="Từ khóa (vd: thiết kế web chuẩn seo)"
+            className="rounded-md border border-slate-200 bg-slate-50/70 px-3 py-1.5 text-sm outline-none focus:border-indigo-500 md:col-span-5 dark:border-slate-700 dark:bg-slate-800"
+          />
+          <input
+            type="text"
+            value={quickDomain}
+            onChange={(e) => setQuickDomain(e.target.value)}
+            placeholder="Domain (vd: carodlibrary.id.vn)"
+            className="rounded-md border border-slate-200 bg-slate-50/70 px-3 py-1.5 text-sm outline-none focus:border-indigo-500 md:col-span-3 dark:border-slate-700 dark:bg-slate-800"
+          />
+          <select
+            value={quickCountry}
+            onChange={(e) => setQuickCountry(e.target.value)}
+            className="rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium md:col-span-2 dark:border-slate-700 dark:bg-slate-800"
+          >
+            <option value="VN">Google VN</option>
+            <option value="US">Google US</option>
+            <option value="SG">Google SG</option>
+          </select>
+          <button
+            type="submit"
+            disabled={quickLoading}
+            className="inline-flex items-center justify-center gap-1.5 rounded-md bg-indigo-600 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-indigo-700 disabled:opacity-60 md:col-span-2"
+          >
+            {quickLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Search className="h-3.5 w-3.5" />}
+            Check Google
+          </button>
+        </div>
+
+        {quickError && (
+          <div className="mt-3 rounded border border-amber-200 bg-amber-50/70 px-3 py-2 text-xs text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-200">
+            {quickError}
+          </div>
+        )}
+
+        {quickResult && (
+          <div className="mt-3 space-y-2 border-t border-slate-100 pt-3 dark:border-slate-800">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div>
+                Từ khóa <strong>"{quickResult.keyword}"</strong> trên <strong>{quickResult.domain}</strong>:{" "}
+                {quickResult.position ? (
+                  <Badge variant="success">Vị trí #{quickResult.position}</Badge>
+                ) : (
+                  <Badge variant="warning">Ngoài Top 100</Badge>
+                )}
+              </div>
+              {quickResult.matched_url && (
+                <a
+                  href={quickResult.matched_url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 font-mono text-[11px] text-indigo-600 hover:underline dark:text-indigo-400"
+                >
+                  {quickResult.matched_url} <ExternalLink className="h-3 w-3" />
+                </a>
+              )}
+            </div>
+            {quickResult.top_results.length > 0 && (
+              <div className="max-h-52 divide-y divide-slate-100 overflow-y-auto rounded border border-slate-200 text-xs dark:divide-slate-800 dark:border-slate-800">
+                {quickResult.top_results.map((item) => (
+                  <div key={item.position} className="flex items-start justify-between gap-2 px-3 py-1.5">
+                    <div className="min-w-0">
+                      <span className="mr-2 font-semibold text-indigo-600">#{item.position}</span>
+                      <a
+                        href={item.url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="font-medium text-slate-900 hover:underline dark:text-slate-100"
+                      >
+                        {item.title}
+                      </a>
+                      <p className="truncate font-mono text-[11px] text-slate-500">{item.url}</p>
+                    </div>
+                    <Badge variant="default">{item.domain}</Badge>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+      </form>
 
       <KpiStrip
         items={[
-          { label: "Total Keywords", value: summary.total, trend: isLiveMode ? "Lưu trong PostgreSQL" : "Đang theo dõi (Mock)", trendTone: "neutral" },
+          { label: "Total Keywords", value: summary.total, trend: isLiveMode ? "Lưu trong PostgreSQL" : "Đăng nhập để lưu", trendTone: "neutral" },
           { label: "Average Position", value: `#${summary.avg}`, trend: "Vị trí trung bình", trendTone: "neutral" },
           { label: "Improved Keywords", value: summary.improved, trend: "Tăng hạng kỳ này", trendTone: "positive" },
           { label: "Declined Keywords", value: summary.declined, trend: "Giảm hạng kỳ này", trendTone: "negative" },
@@ -274,11 +426,15 @@ export function RankTrackerPage() {
               </h2>
               <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
                 {chartKeyword
-                  ? `Thiết bị: ${chartKeyword.device} • Quốc gia: ${chartKeyword.country} • Dữ liệu mô phỏng 14 ngày`
-                  : "Hãy thêm từ khóa mới để xem biểu đồ"}
+                  ? `Thiết bị: ${chartKeyword.device} • Quốc gia: ${chartKeyword.country} • Dữ liệu lịch sử PostgreSQL`
+                  : "Hãy đăng nhập và thêm từ khóa để theo dõi lịch sử dài hạn"}
               </p>
             </div>
-            {chartKeyword && <Badge variant="demo">Vị trí giả lập #{chartKeyword.position}</Badge>}
+            {chartKeyword && (
+              <Badge variant={chartKeyword.position > 0 ? "success" : "default"}>
+                {chartKeyword.position > 0 ? `Vị trí #${chartKeyword.position}` : "Chưa check rank"}
+              </Badge>
+            )}
           </div>
 
           {chartKeyword ? (
@@ -449,6 +605,21 @@ export function RankTrackerPage() {
                       <td className="px-3 py-2.5 text-xs text-slate-500">{kw.lastUpdated}</td>
                       <td className="px-5 py-2.5 text-right" onClick={(e) => e.stopPropagation()}>
                         <div className="inline-flex items-center gap-1">
+                          {isLiveMode && (
+                            <button
+                              type="button"
+                              disabled={checkingKeywordId === kw.id}
+                              onClick={() => void handleCheckTrackedRank(kw)}
+                              className="rounded p-1.5 text-slate-500 hover:bg-indigo-50 hover:text-indigo-600 disabled:opacity-50 dark:hover:bg-slate-800"
+                              title="Kiểm tra thứ hạng Google thật ngay"
+                            >
+                              {checkingKeywordId === kw.id ? (
+                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                              ) : (
+                                <RefreshCw className="h-3.5 w-3.5" />
+                              )}
+                            </button>
+                          )}
                           <button
                             type="button"
                             onClick={() => setDetailModalKw(kw)}
@@ -516,8 +687,8 @@ export function RankTrackerPage() {
       <Modal
         open={addOpen}
         onClose={() => setAddOpen(false)}
-        title="Add Keyword (Mô phỏng)"
-        subtitle="Hệ thống sẽ sinh dữ liệu thứ hạng và lịch sử 14 ngày giả lập."
+        title="Add Keyword to Rank Tracker"
+        subtitle="Từ khóa sẽ được lưu vào PostgreSQL để kiểm tra thứ hạng Google thực tế."
       >
         <form onSubmit={handleSubmit(onAddSubmit)} className="space-y-4">
           <div>
@@ -566,7 +737,7 @@ export function RankTrackerPage() {
               type="submit"
               className="rounded-md bg-indigo-600 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-indigo-700"
             >
-              Thêm &amp; Tạo dữ liệu Mock
+              Thêm từ khóa
             </button>
           </div>
         </form>
@@ -577,15 +748,17 @@ export function RankTrackerPage() {
         open={!!detailModalKw}
         onClose={() => setDetailModalKw(null)}
         title={detailModalKw ? `Chi tiết từ khóa: ${detailModalKw.keyword}` : ""}
-        subtitle="Số liệu mô phỏng (Mock Data) – không phải dữ liệu Google Search thực tế"
+        subtitle="Lịch sử thứ hạng lưu trong PostgreSQL"
         maxWidthClass="max-w-xl"
       >
         {detailModalKw && (
           <div className="space-y-4">
             <div className="grid grid-cols-2 gap-3 rounded-md border border-slate-200 bg-slate-50 p-3 text-xs dark:border-slate-800 dark:bg-slate-800">
               <div>
-                Vị trí hiện tại (Mock):{" "}
-                <strong className="text-indigo-600">#{detailModalKw.position}</strong>
+                Vị trí hiện tại:{" "}
+                <strong className="text-indigo-600">
+                  {detailModalKw.position > 0 ? `#${detailModalKw.position}` : "Chưa kiểm tra"}
+                </strong>
               </div>
               <div>
                 Search Volume: <strong>{detailModalKw.searchVolume.toLocaleString("vi-VN")}</strong>

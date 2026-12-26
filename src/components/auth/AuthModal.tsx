@@ -44,12 +44,12 @@ export function AuthModal() {
     <Modal
       open={authModalOpen}
       onClose={() => !submitting && setAuthModalOpen(false)}
-      title="Kết nối Laravel Backend (Live API Mode)"
+      title="Đăng nhập tài khoản (Lưu dự án & GSC)"
       maxWidthClass="max-w-md"
     >
       <form onSubmit={handleSubmit} className="space-y-4">
         <div className="rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-300">
-          Đăng nhập để đồng bộ toàn bộ module với PostgreSQL, Redis Queue, Google PageSpeed/GSC và Python SEO Engine. Đóng cửa sổ này nếu bạn muốn xem Demo Mock Data.
+          Đăng nhập để lưu dự án vào PostgreSQL, theo dõi lịch sử từ khóa và kết nối Google Search Console. Bạn vẫn có thể đóng cửa sổ này để dùng ngay Public Tools mà không cần đăng nhập.
         </div>
 
         <div>
@@ -181,7 +181,7 @@ export function AuthModal() {
               disabled={submitting}
               className="rounded-md border border-slate-200 px-3 py-1.5 text-xs font-medium hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800"
             >
-              Ở lại Demo Mode
+              Dùng Public Tools
             </button>
             <button
               type="submit"

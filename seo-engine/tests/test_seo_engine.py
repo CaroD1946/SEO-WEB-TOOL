@@ -442,3 +442,49 @@ def test_internal_technical_audit_validates_secret_and_blocks_ssrf(monkeypatch):
     )
     assert res.status_code == 400
     assert "Blocked unsafe URL" in res.json()["detail"]
+
+
+def test_google_suggest_and_serper_live_integration(monkeypatch):
+    from app.services.serp_provider import google_suggest_keywords
+
+    def suggest_handler(request: httpx.Request) -> httpx.Response:
+        q = request.url.params.get("q", "")
+        return httpx.Response(200, json=[q, [q, f"{q} là gì", f"dịch vụ {q}"]])
+
+    async def run_suggest():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(suggest_handler)) as c:
+            return await google_suggest_keywords("seo website", limit=10, language="vi", country="vn", client=c)
+
+    sug = asyncio.run(run_suggest())
+    assert sug["source"] == "google_suggest"
+    assert sug["metrics_available"] is False
+    assert any(item["keyword"] == "seo website là gì" for item in sug["suggestions"])
+
+    monkeypatch.setenv("SERP_PROVIDER_MODE", "live")
+    monkeypatch.setenv("SERP_API_KEY", "serper-test-key")
+    monkeypatch.delenv("SERP_API_URL", raising=False)
+
+    def serper_handler(request: httpx.Request) -> httpx.Response:
+        assert request.headers.get("X-API-KEY") == "serper-test-key"
+        return httpx.Response(
+            200,
+            json={
+                "organic": [
+                    {"position": 1, "title": "Competitor", "link": "https://other.com/a", "snippet": "..."},
+                    {"position": 4, "title": "Target Site", "link": "https://www.carodlibrary.id.vn/seo", "snippet": "Match"},
+                ],
+                "relatedSearches": [{"query": "seo audit"}],
+            },
+        )
+
+    async def run_serp():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(serper_handler)) as c:
+            return await check_serp_rank("seo web", "carodlibrary.id.vn", client=c)
+
+    rank = asyncio.run(run_serp())
+    assert rank["mode"] == "live"
+    assert rank["provider"] == "serper.dev"
+    assert rank["position"] == 4
+    assert rank["in_top_100"] is True
+    assert rank["matched_url"] == "https://www.carodlibrary.id.vn/seo"
+    assert rank["related_searches"] == ["seo audit"]

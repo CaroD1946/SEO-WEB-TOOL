@@ -19,16 +19,15 @@ import {
   Moon,
   Search,
   ChevronDown,
-  FlaskConical,
   Menu,
   X,
-  RotateCcw,
   User,
   Globe,
   Check,
   Radio,
   LogIn,
   LogOut,
+  ShieldCheck,
 } from "lucide-react";
 import { useDemo } from "@/context/DemoContext";
 import { ToastContainer } from "@/components/ui/ToastContainer";
@@ -37,26 +36,27 @@ import { cn } from "@/utils/cn";
 
 export const NAV_GROUPS = [
   {
-    label: "Giám sát & Quản lý",
+    label: "Công cụ SEO thật",
     items: [
+      { path: "/seo-checker", label: "Google SEO Checker", icon: ShieldCheck },
       { path: "/", label: "Overview", icon: LayoutDashboard },
-      { path: "/projects", label: "My Projects", icon: FolderKanban },
-      { path: "/rank-tracker", label: "Rank Tracker", icon: TrendingUp },
+      { path: "/pagespeed", label: "PageSpeed Analyzer", icon: Gauge },
       { path: "/index-checker", label: "Index Checker", icon: DatabaseZap },
     ],
   },
   {
-    label: "Phân tích & Tối ưu",
+    label: "Từ khóa & Nội dung",
     items: [
-      { path: "/pagespeed", label: "PageSpeed Analyzer", icon: Gauge },
+      { path: "/rank-tracker", label: "Rank Tracker", icon: TrendingUp },
       { path: "/keyword-research", label: "Keyword Research", icon: SearchCheck },
       { path: "/content-audit", label: "Content Audit", icon: FileSearch2 },
       { path: "/technical-audit", label: "Technical SEO Audit", icon: Wrench },
     ],
   },
   {
-    label: "Báo cáo & Hệ thống",
+    label: "Quản lý & Báo cáo",
     items: [
+      { path: "/projects", label: "My Projects", icon: FolderKanban },
       { path: "/competitors", label: "Competitor Analysis", icon: Swords },
       { path: "/reports", label: "SEO Reports", icon: FileBarChart2 },
       { path: "/settings", label: "Settings", icon: Settings },
@@ -77,7 +77,6 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
     notifications,
     markAllNotificationsRead,
     settings,
-    resetDemoData,
     addToast,
     isLiveMode,
     authUser,
@@ -166,7 +165,7 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
                   SEO Intelligence
                 </p>
                 <p className="truncate text-[10px] font-medium text-slate-400">
-                  {isLiveMode ? "Workspace Live API" : "Workspace Demo"}
+                  {isLiveMode ? "Live PostgreSQL Workspace" : "Public Live Tools"}
                 </p>
               </div>
             )}
@@ -285,7 +284,7 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
               {projectMenuOpen && (
                 <div className="absolute left-0 z-50 mt-1.5 w-72 overflow-hidden rounded-md border border-slate-200 bg-white shadow-lg dark:border-slate-700 dark:bg-slate-900">
                   <div className="border-b border-slate-100 px-3 py-2 text-[10px] font-semibold tracking-wider text-slate-400 uppercase dark:border-slate-800">
-                    {isLiveMode ? `Website PostgreSQL (${projects.length})` : `Website mẫu (${projects.length})`}
+                    {isLiveMode ? `Website PostgreSQL (${projects.length})` : "Chưa đăng nhập tài khoản"}
                   </div>
                   <div className="max-h-64 divide-y divide-slate-100 overflow-y-auto dark:divide-slate-800">
                     {projects.map((p) => (
@@ -344,20 +343,20 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
                 type="button"
                 onClick={() => void logoutLive()}
                 className="hidden shrink-0 items-center gap-1.5 rounded border border-emerald-200 bg-emerald-50/80 px-2.5 py-1 text-[11px] font-semibold tracking-wide whitespace-nowrap text-emerald-700 hover:bg-emerald-100 lg:inline-flex dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300"
-                title="Đang kết nối Backend Laravel thật. Nhấn để ngắt kết nối."
+                title="Đang kết nối Backend Laravel thật. Nhấn để đăng xuất."
               >
                 <Radio className="h-3 w-3 shrink-0" />
-                <span>LIVE API – CONNECTED</span>
+                <span>LIVE API – {authUser?.name || "CONNECTED"}</span>
               </button>
             ) : (
               <button
                 type="button"
                 onClick={() => setAuthModalOpen(true)}
                 className="hidden shrink-0 items-center gap-1.5 rounded border border-indigo-200 bg-indigo-50/70 px-2.5 py-1 text-[11px] font-semibold tracking-wide whitespace-nowrap text-indigo-700 hover:bg-indigo-100 lg:inline-flex dark:border-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300"
-                title="Đang chạy Mock Data. Nhấn để đăng nhập kết nối Laravel Backend."
+                title="Đăng nhập để lưu dự án và kết nối Google Search Console."
               >
-                <FlaskConical className="h-3 w-3 shrink-0" />
-                <span>DEMO MODE – MOCK DATA</span>
+                <LogIn className="h-3 w-3 shrink-0" />
+                <span>ĐĂNG NHẬP / LƯU DỰ ÁN</span>
               </button>
             )}
 
@@ -472,7 +471,7 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
                 <div className="absolute right-0 z-50 mt-1.5 w-80 overflow-hidden rounded-md border border-slate-200 bg-white shadow-lg dark:border-slate-700 dark:bg-slate-900">
                   <div className="flex items-center justify-between border-b border-slate-100 px-3.5 py-2 dark:border-slate-800">
                     <span className="text-xs font-semibold text-slate-900 dark:text-slate-100">
-                      Thông báo (Mock)
+                      Thông báo hệ thống
                     </span>
                     <button
                       type="button"
@@ -543,7 +542,7 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
                       className="mt-1 flex w-full items-center gap-2 rounded px-2.5 py-1.5 text-left text-xs font-medium text-amber-700 hover:bg-amber-50 dark:text-amber-300 dark:hover:bg-amber-950/40"
                     >
                       <LogOut className="h-3.5 w-3.5" />
-                      Ngắt Live API (Về Demo Mode)
+                      Đăng xuất (Về Public Mode)
                     </button>
                   ) : (
                     <button
@@ -569,19 +568,6 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
                     <User className="h-3.5 w-3.5 text-slate-400" />
                     Hồ sơ &amp; Cài đặt
                   </button>
-                  {!isLiveMode && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setUserMenuOpen(false);
-                        resetDemoData();
-                      }}
-                      className="flex w-full items-center gap-2 rounded px-2.5 py-1.5 text-left text-xs font-medium text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/40"
-                    >
-                      <RotateCcw className="h-3.5 w-3.5" />
-                      Reset Demo Data
-                    </button>
-                  )}
                 </div>
               )}
             </div>
@@ -600,8 +586,8 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
             onClick={() => setAuthModalOpen(true)}
             className="no-print flex items-center justify-center gap-1.5 border-b border-indigo-200 bg-indigo-50/80 px-3 py-1 text-[11px] font-medium text-indigo-800 lg:hidden dark:border-indigo-900 dark:bg-indigo-950/50 dark:text-indigo-200"
           >
-            <FlaskConical className="h-3 w-3" />
-            <span>DEMO MODE – Nhấn để kết nối Live API</span>
+            <LogIn className="h-3 w-3" />
+            <span>Public Tools – Nhấn để đăng nhập lưu dự án</span>
           </button>
         )}
 

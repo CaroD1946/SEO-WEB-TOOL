@@ -174,28 +174,51 @@ export function ContentAuditPage() {
     }
   };
 
-  const handleLoadUrlPreset = () => {
+  const handleLoadUrlPreset = async () => {
     if (isLiveMode) {
       void handleLiveContentAudit();
       return;
     }
-    const found = CONTENT_AUDIT_PRESETS.find(
-      (p) =>
-        p.url.toLowerCase() === urlInput.trim().toLowerCase() ||
-        urlInput.trim().toLowerCase().includes(p.url.replace("https://", "").split("/")[0])
-    );
-    if (found) {
-      setHtmlInput(found.html);
-      setTargetKeyword(found.targetKeyword);
-      setInputTab("html");
-      setAnalyzedKey((k) => k + 1);
-      addToast("Đã nạp HTML mẫu từ URL", `Đang phân tích cấu trúc HTML mô phỏng của ${found.url}.`);
-    } else {
-      addToast(
-        "Không thể fetch URL thật ở Frontend",
-        "Trình duyệt demo không gọi server bên ngoài. Hãy chọn URL mẫu hoặc dán HTML/Văn bản trực tiếp!",
-        "warning"
-      );
+    const raw = urlInput.trim();
+    if (!raw) {
+      addToast("Chưa nhập URL", "Vui lòng nhập URL cần phân tích nội dung SEO.", "warning");
+      return;
+    }
+    const normalized = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
+    setAnalyzingLive(true);
+    try {
+      const res = await api.publicTools.seoCheck({
+        url: normalized,
+        target_keyword: targetKeyword.trim() || undefined,
+      });
+      if (res.onpage) {
+        setLiveReport({
+          id: Date.now(),
+          url: res.url,
+          http_status: res.onpage.http_status ?? 200,
+          title: res.onpage.title?.text || null,
+          meta_description: res.onpage.meta_description?.text || null,
+          h1: res.onpage.headings?.h1?.[0] || null,
+          canonical_url: res.onpage.canonical || null,
+          word_count: res.onpage.word_count ?? 0,
+          seo_score: res.onpage.seo_score ?? res.overall_score,
+          issues_count: res.onpage.issues?.length ?? 0,
+          is_indexable: true,
+          audit_data: res.onpage as unknown as Record<string, unknown>,
+          crawled_at: res.checked_at,
+        });
+        addToast("Hoàn tất phân tích URL thật", `${res.url} — SEO Score ${res.onpage.seo_score}/100`);
+      } else {
+        addToast(
+          "Python SEO Engine chưa bật trên server",
+          res.onpage_notice || "Bạn vẫn có thể dán HTML/Văn bản để chấm điểm ngay.",
+          "warning"
+        );
+      }
+    } catch (err) {
+      addToast("Lỗi phân tích URL", err instanceof Error ? err.message : "Không thể fetch URL.", "error");
+    } finally {
+      setAnalyzingLive(false);
     }
   };
 

@@ -98,6 +98,8 @@ class PageSpeedService
 
         usort($opportunities, static fn (array $a, array $b): int => $b['savings_ms'] <=> $a['savings_ms']);
 
+        $seoAudits = $this->extractCategoryAudits($categories['seo']['auditRefs'] ?? [], $audits);
+
         return [
             'target_url' => $url,
             'strategy' => $strategy,
@@ -115,9 +117,58 @@ class PageSpeedService
                 'lighthouse_version' => $lighthouse['lighthouseVersion'] ?? null,
                 'fetch_time' => $lighthouse['fetchTime'] ?? null,
                 'final_url' => $lighthouse['finalUrl'] ?? $url,
+                'seo_audits' => $seoAudits,
             ],
             'measured_at' => now()->toIso8601String(),
         ];
+    }
+
+    /**
+     * Extract individual Lighthouse SEO audit checks (Title, Meta, Canonical, Robots, etc.).
+     *
+     * @param  array<int, mixed>  $auditRefs
+     * @param  array<string, mixed>  $audits
+     * @return array<int, array<string, mixed>>
+     */
+    protected function extractCategoryAudits(array $auditRefs, array $audits): array
+    {
+        $items = [];
+        $seen = [];
+
+        foreach ($auditRefs as $ref) {
+            if (! is_array($ref) || empty($ref['id'])) {
+                continue;
+            }
+            $id = (string) $ref['id'];
+            if (isset($seen[$id]) || ! isset($audits[$id]) || ! is_array($audits[$id])) {
+                continue;
+            }
+            $seen[$id] = true;
+
+            $audit = $audits[$id];
+            $mode = (string) ($audit['scoreDisplayMode'] ?? '');
+            if ($mode === 'notApplicable') {
+                continue;
+            }
+
+            $rawScore = $audit['score'] ?? null;
+            $status = 'info';
+            if ($rawScore !== null) {
+                $numScore = (float) $rawScore;
+                $status = $numScore >= 0.9 ? 'pass' : ($numScore >= 0.5 ? 'warning' : 'fail');
+            }
+
+            $items[] = [
+                'id' => $id,
+                'title' => (string) ($audit['title'] ?? $id),
+                'description' => (string) ($audit['description'] ?? ''),
+                'display_value' => isset($audit['displayValue']) ? (string) $audit['displayValue'] : null,
+                'score' => $rawScore !== null ? (int) round((float) $rawScore * 100) : null,
+                'status' => $status,
+            ];
+        }
+
+        return $items;
     }
 
     /**

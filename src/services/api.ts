@@ -221,17 +221,163 @@ export interface ApiKeyword {
 }
 
 export interface ApiKeywordIdea {
-  id: number;
-  seed_keyword: string;
-  suggested_keyword: string;
-  country: string;
-  language: string;
-  search_volume: number;
-  keyword_difficulty: number;
-  cpc: number;
-  competition: string;
+  id?: number;
+  seed_keyword?: string;
+  suggested_keyword?: string;
+  keyword?: string;
+  country?: string;
+  language?: string;
+  search_volume: number | null;
+  keyword_difficulty: number | null;
+  cpc: number | null;
+  competition: string | null;
   search_intent: string;
   source: string;
+}
+
+export interface ApiLighthouseSeoAudit {
+  id: string;
+  title: string;
+  description: string;
+  display_value: string | null;
+  score: number | null;
+  status: "pass" | "warning" | "fail" | "info";
+}
+
+export interface PublicSeoCheckResponse {
+  url: string;
+  target_keyword: string | null;
+  strategy: "mobile" | "desktop";
+  overall_score: number;
+  rating: "Optimized" | "Needs Work" | "Not Optimized";
+  lighthouse: ApiPageSpeedReport & {
+    diagnostics?: {
+      lighthouse_version?: string | null;
+      fetch_time?: string | null;
+      final_url?: string | null;
+      seo_audits?: ApiLighthouseSeoAudit[];
+    };
+  };
+  onpage: {
+    url?: string;
+    http_status?: number;
+    seo_score?: number;
+    criteria_checked?: number;
+    title?: { text: string; length: number };
+    meta_description?: { text: string; length: number };
+    headings?: Record<string, string[]>;
+    canonical?: string | null;
+    lang?: string | null;
+    has_viewport?: boolean;
+    meta_robots?: string | null;
+    images?: {
+      total: number;
+      missing_alt_count: number;
+      alt_coverage_percent: number;
+    };
+    word_count?: number;
+    keyword_density?: {
+      target_keyword: string | null;
+      target_count: number;
+      target_density_percent: number;
+    };
+    issues?: Array<{
+      code: string;
+      severity: string;
+      message: string;
+      recommendation: string;
+    }>;
+  } | null;
+  technical: {
+    https?: boolean;
+    robots_txt?: { exists: boolean; allows_target: boolean; status_code: number | null };
+    sitemap_xml?: { exists: boolean; valid_xml: boolean; url_count: number; url?: string };
+    noindex_pages?: string[];
+  } | null;
+  onpage_available: boolean;
+  onpage_notice: string | null;
+  checked_at: string;
+}
+
+export interface PublicSuggestResponse {
+  seed: string;
+  country: string;
+  language: string;
+  source: string;
+  metrics_available: boolean;
+  has_data: boolean;
+  data: ApiKeywordIdea[];
+}
+
+export interface PublicSerpCheckResponse {
+  provider: string;
+  keyword: string;
+  domain: string;
+  country: string;
+  language: string;
+  position: number | null;
+  in_top_100: boolean;
+  matched_url: string | null;
+  top_results: Array<{
+    position: number;
+    domain: string;
+    title: string;
+    url: string;
+    snippet: string;
+  }>;
+  related_searches: string[];
+  checked_at: string;
+}
+
+export interface PublicIndexCheckResponse {
+  url: string;
+  is_indexable: boolean;
+  blocked_reason: string | null;
+  signals: {
+    http_status?: number | null;
+    meta_robots?: string | null;
+    x_robots_tag?: string | null;
+    canonical?: string | null;
+    https?: boolean;
+    robots_txt?: { exists: boolean; allows_target: boolean } | null;
+    sitemap_xml?: { exists: boolean; valid_xml: boolean; url_count: number } | null;
+    source?: string;
+    error?: string;
+  };
+  google_serp: {
+    serp_checked: boolean;
+    query?: string;
+    indexed_on_google: boolean | null;
+    results_count?: number;
+    message?: string;
+    matches: Array<{ title: string; url: string; snippet: string }>;
+  };
+  checked_at: string;
+}
+
+export interface ApiGscAnalytics {
+  connected: boolean;
+  has_data: boolean;
+  site_url?: string;
+  error?: string;
+  clicks_total?: number;
+  impressions_total?: number;
+  avg_ctr?: number;
+  avg_position?: number | null;
+  timeseries: Array<{
+    date: string;
+    clicks: number;
+    impressions: number;
+    ctr: number;
+    position: number;
+  }>;
+  top_queries: Array<{
+    query: string;
+    clicks: number;
+    impressions: number;
+    ctr: number;
+    position: number;
+  }>;
 }
 
 export interface ApiCrawledPage {
@@ -434,21 +580,80 @@ export const api = {
       }>(`/keywords/${keywordId}/rankings`),
     research: (
       websiteId: number | string,
-      params: { seed: string; country?: string; language?: string }
+      params: { seed: string; country?: string; language?: string; live?: boolean }
     ) => {
       const qs = new URLSearchParams({
         seed: params.seed,
         country: params.country || "VN",
         language: params.language || "vi",
       });
+      if (params.live) {
+        qs.set("live", "1");
+      }
       return request<{
         seed: string;
         country: string;
         language: string;
+        source?: string;
+        metrics_available?: boolean;
         has_data: boolean;
         data: ApiKeywordIdea[];
       }>(`/websites/${websiteId}/keyword-research?${qs.toString()}`);
     },
+    checkRank: (keywordId: number | string) =>
+      request<{ data: ApiKeyword; serp: PublicSerpCheckResponse }>(
+        `/keywords/${keywordId}/check-rank`,
+        { method: "POST" }
+      ),
+  },
+
+  publicTools: {
+    capabilities: () =>
+      request<{
+        pagespeed_ready: boolean;
+        google_suggest_ready: boolean;
+        serp_rank_ready: boolean;
+        python_engine_configured: boolean;
+      }>("/public/capabilities"),
+
+    seoCheck: (payload: {
+      url: string;
+      target_keyword?: string;
+      strategy?: "mobile" | "desktop";
+      force_refresh?: boolean;
+    }) =>
+      request<PublicSeoCheckResponse>("/public/seo-check", {
+        method: "POST",
+        body: JSON.stringify(payload),
+      }),
+
+    keywordSuggest: (payload: {
+      seed: string;
+      country?: string;
+      language?: string;
+      limit?: number;
+    }) =>
+      request<PublicSuggestResponse>("/public/keyword-suggest", {
+        method: "POST",
+        body: JSON.stringify(payload),
+      }),
+
+    serpCheck: (payload: {
+      keyword: string;
+      domain: string;
+      country?: string;
+      language?: string;
+    }) =>
+      request<PublicSerpCheckResponse>("/public/serp-check", {
+        method: "POST",
+        body: JSON.stringify(payload),
+      }),
+
+    indexCheck: (payload: { url: string }) =>
+      request<PublicIndexCheckResponse>("/public/index-check", {
+        method: "POST",
+        body: JSON.stringify(payload),
+      }),
   },
 
   overview: {
@@ -462,9 +667,12 @@ export const api = {
           total_keywords: number;
           indexed_pages: number;
           total_crawled_urls: number;
+          organic_clicks?: number | null;
+          organic_impressions?: number | null;
         };
         issues_summary: { critical: number; warnings: number };
         latest_pagespeed: ApiPageSpeedReport | null;
+        gsc_analytics?: ApiGscAnalytics | null;
         top_keywords: ApiKeyword[];
         recent_jobs: Array<{
           id: string;

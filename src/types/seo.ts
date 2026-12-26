@@ -25,7 +25,7 @@ export interface SeoProject {
   crawledUrls: number;
   lastAudit: string;
   status: "Healthy" | "Needs Attention" | "Critical";
-  isDemoData: true;
+  isDemoData: boolean;
 }
 
 export interface PerformancePoint {

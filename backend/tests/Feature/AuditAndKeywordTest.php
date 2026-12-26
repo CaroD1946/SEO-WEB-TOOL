@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Keyword;
 use App\Models\KeywordIdea;
 use App\Models\User;
 use App\Models\Website;
@@ -245,5 +246,127 @@ class AuditAndKeywordTest extends TestCase
             'http_status' => 404,
             'issue_type' => 'HTTP 404',
         ]);
+    }
+
+    public function test_public_seo_check_suggest_and_live_serp_rank_check(): void
+    {
+        config([
+            'services.serp.api_key' => 'serper-secret',
+            'services.serp.api_url' => 'https://google.serper.dev/search',
+        ]);
+
+        Http::fake([
+            'https://www.googleapis.com/pagespeedonline/v5/runPagespeed*' => Http::response([
+                'lighthouseResult' => [
+                    'lighthouseVersion' => '12.0.0',
+                    'finalUrl' => 'https://carodlibrary.id.vn/',
+                    'categories' => [
+                        'performance' => ['score' => 0.91],
+                        'accessibility' => ['score' => 0.95],
+                        'best-practices' => ['score' => 0.92],
+                        'seo' => [
+                            'score' => 0.92,
+                            'auditRefs' => [
+                                ['id' => 'document-title'],
+                                ['id' => 'meta-description'],
+                            ],
+                        ],
+                    ],
+                    'audits' => [
+                        'document-title' => ['title' => 'Document has a <title> element', 'score' => 1],
+                        'meta-description' => ['title' => 'Document has a meta description', 'score' => 0],
+                        'largest-contentful-paint' => ['numericValue' => 1850],
+                        'cumulative-layout-shift' => ['numericValue' => 0.02],
+                        'first-contentful-paint' => ['numericValue' => 920],
+                        'server-response-time' => ['numericValue' => 180],
+                    ],
+                ],
+            ], 200),
+            '*/internal/public-seo-check' => Http::response([
+                'onpage' => ['seo_score' => 90, 'word_count' => 540, 'issues' => []],
+                'technical' => ['https' => true, 'robots_txt' => ['exists' => true, 'allows_target' => true]],
+            ], 200),
+            'https://suggestqueries.google.com/complete/search*' => Http::response([
+                'seo',
+                ['seo website', 'dich vu seo'],
+            ], 200),
+            'https://google.serper.dev/search' => Http::response([
+                'organic' => [
+                    ['position' => 1, 'title' => 'Other', 'link' => 'https://other.example/a', 'snippet' => 's'],
+                    ['position' => 3, 'title' => 'Carod', 'link' => 'https://www.carodlibrary.id.vn/seo', 'snippet' => 'match'],
+                ],
+                'relatedSearches' => [['query' => 'seo google']],
+            ], 200),
+        ]);
+
+        // Public endpoints require no login
+        $this->postJson('/api/public/seo-check', [
+            'url' => 'http://127.0.0.1/secret',
+        ])->assertStatus(422);
+
+        $this->postJson('/api/public/seo-check', [
+            'url' => 'https://carodlibrary.id.vn',
+            'target_keyword' => 'seo',
+        ])
+            ->assertOk()
+            ->assertJsonPath('rating', 'Optimized')
+            ->assertJsonPath('onpage_available', true)
+            ->assertJsonPath('lighthouse.diagnostics.seo_audits.0.status', 'pass')
+            ->assertJsonPath('lighthouse.diagnostics.seo_audits.1.status', 'fail');
+
+        $this->postJson('/api/public/keyword-suggest', [
+            'seed' => 'seo',
+            'country' => 'VN',
+            'language' => 'vi',
+        ])
+            ->assertOk()
+            ->assertJsonPath('source', 'google_suggest')
+            ->assertJsonPath('metrics_available', false);
+
+        $this->postJson('/api/public/serp-check', [
+            'keyword' => 'seo website',
+            'domain' => 'carodlibrary.id.vn',
+        ])
+            ->assertOk()
+            ->assertJsonPath('position', 3)
+            ->assertJsonPath('in_top_100', true);
+
+        // Authenticated tracked keyword live rank check saves history
+        $user = User::factory()->create();
+        $website = Website::create([
+            'user_id' => $user->id,
+            'name' => 'Carod',
+            'domain' => 'carodlibrary.id.vn',
+            'base_url' => 'https://carodlibrary.id.vn',
+            'status' => 'active',
+        ]);
+        $kw = Keyword::create([
+            'website_id' => $website->id,
+            'keyword' => 'seo website',
+            'country' => 'VN',
+            'language' => 'vi',
+            'device' => 'desktop',
+            'search_intent' => 'commercial',
+            'current_position' => 8,
+        ]);
+
+        Sanctum::actingAs($user);
+        $this->postJson("/api/keywords/{$kw->id}/check-rank")
+            ->assertOk()
+            ->assertJsonPath('data.current_position', 3)
+            ->assertJsonPath('data.previous_position', 8);
+
+        $this->assertDatabaseHas('keyword_rankings', [
+            'keyword_id' => $kw->id,
+            'position' => 3,
+            'previous_position' => 8,
+        ]);
+
+        // Missing SERP_API_KEY must return 503 cleanly
+        config(['services.serp.api_key' => '']);
+        $this->postJson('/api/public/serp-check', [
+            'keyword' => 'seo website',
+            'domain' => 'carodlibrary.id.vn',
+        ])->assertStatus(503)->assertJsonPath('serp_configured', false);
     }
 }

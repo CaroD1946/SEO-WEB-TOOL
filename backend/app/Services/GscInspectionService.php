@@ -225,4 +225,110 @@ class GscInspectionService
             default => null,
         };
     }
+
+    /**
+     * Fetch real Search Analytics (clicks, impressions, CTR, position, top queries) from Google Search Console.
+     *
+     * @return array<string, mixed>
+     */
+    public function fetchSearchAnalytics(Website $website, OAuthConnection $connection, int $days = 30): array
+    {
+        $days = max(7, min($days, 365));
+        $cacheKey = sprintf('gsc_analytics:%d:%d', $website->id, $days);
+
+        return Cache::remember($cacheKey, 1800, function () use ($website, $connection, $days): array {
+            $accessToken = $this->ensureValidAccessToken($connection);
+            $endDate = now()->subDays(2)->toDateString();
+            $startDate = now()->subDays($days + 2)->toDateString();
+
+            $candidateSiteUrls = array_values(array_unique([
+                rtrim($website->base_url, '/').'/',
+                'sc-domain:'.preg_replace('/^www\./', '', strtolower($website->domain)),
+            ]));
+
+            $endpointFor = static fn (string $siteUrl): string => sprintf(
+                'https://www.googleapis.com/webmasters/v3/sites/%s/searchAnalytics/query',
+                rawurlencode($siteUrl)
+            );
+
+            $dailyRows = [];
+            $matchedSiteUrl = null;
+            $lastError = null;
+
+            foreach ($candidateSiteUrls as $siteUrl) {
+                $resp = Http::withToken($accessToken)
+                    ->timeout(20)
+                    ->post($endpointFor($siteUrl), [
+                        'startDate' => $startDate,
+                        'endDate' => $endDate,
+                        'dimensions' => ['date'],
+                        'rowLimit' => $days,
+                    ]);
+
+                if ($resp->successful()) {
+                    $matchedSiteUrl = $siteUrl;
+                    $dailyRows = is_array($resp->json('rows')) ? $resp->json('rows') : [];
+                    break;
+                }
+                $lastError = $resp->json('error.message') ?? "HTTP {$resp->status()}";
+            }
+
+            if ($matchedSiteUrl === null) {
+                return [
+                    'connected' => true,
+                    'has_data' => false,
+                    'error' => $lastError ?: 'Không tìm thấy Property đã xác minh trên Google Search Console.',
+                    'timeseries' => [],
+                    'top_queries' => [],
+                ];
+            }
+
+            $queriesResp = Http::withToken($accessToken)
+                ->timeout(20)
+                ->post($endpointFor($matchedSiteUrl), [
+                    'startDate' => $startDate,
+                    'endDate' => $endDate,
+                    'dimensions' => ['query'],
+                    'rowLimit' => 10,
+                ]);
+            $queryRows = $queriesResp->successful() && is_array($queriesResp->json('rows'))
+                ? $queriesResp->json('rows')
+                : [];
+
+            $timeseries = array_map(static fn (array $r): array => [
+                'date' => (string) ($r['keys'][0] ?? ''),
+                'clicks' => (int) ($r['clicks'] ?? 0),
+                'impressions' => (int) ($r['impressions'] ?? 0),
+                'ctr' => round(((float) ($r['ctr'] ?? 0)) * 100, 2),
+                'position' => round((float) ($r['position'] ?? 0), 1),
+            ], $dailyRows);
+
+            $clicksTotal = array_sum(array_column($timeseries, 'clicks'));
+            $impressionsTotal = array_sum(array_column($timeseries, 'impressions'));
+            $avgPos = count($timeseries) > 0
+                ? round(array_sum(array_column($timeseries, 'position')) / count($timeseries), 1)
+                : null;
+            $avgCtr = $impressionsTotal > 0 ? round(($clicksTotal / $impressionsTotal) * 100, 2) : 0.0;
+
+            $topQueries = array_map(static fn (array $r): array => [
+                'query' => (string) ($r['keys'][0] ?? ''),
+                'clicks' => (int) ($r['clicks'] ?? 0),
+                'impressions' => (int) ($r['impressions'] ?? 0),
+                'ctr' => round(((float) ($r['ctr'] ?? 0)) * 100, 2),
+                'position' => round((float) ($r['position'] ?? 0), 1),
+            ], $queryRows);
+
+            return [
+                'connected' => true,
+                'has_data' => count($timeseries) > 0,
+                'site_url' => $matchedSiteUrl,
+                'clicks_total' => $clicksTotal,
+                'impressions_total' => $impressionsTotal,
+                'avg_ctr' => $avgCtr,
+                'avg_position' => $avgPos,
+                'timeseries' => $timeseries,
+                'top_queries' => $topQueries,
+            ];
+        });
+    }
 }
