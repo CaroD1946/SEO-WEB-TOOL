@@ -153,4 +153,17 @@ class AuditAndKeywordTest extends TestCase
 
         $this->deleteJson("/api/keywords/{$keywordId}")->assertOk();
     }
+
+    public function test_database_seeder_populates_keyword_ideas_idempotently(): void
+    {
+        $this->seed();
+        $this->seed();
+
+        $this->assertDatabaseHas('keyword_ideas', [
+            'seed_keyword' => 'seo',
+            'suggested_keyword' => 'dich vu seo website',
+            'source' => 'seed_database',
+        ]);
+        $this->assertDatabaseCount('keyword_ideas', 7);
+    }
 }
