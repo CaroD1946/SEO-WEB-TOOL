@@ -1,4 +1,5 @@
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useLocation } from "react-router-dom";
 import type { EChartsOption } from "echarts";
 import {
   Search,
@@ -8,9 +9,22 @@ import {
   Loader2,
   Eye,
   Trash2,
+  Link2,
+  CheckCircle2,
+  RefreshCw,
 } from "lucide-react";
 import { useDemo } from "@/context/DemoContext";
 import { mockInspectUrl } from "@/mock/indexing";
+import {
+  ApiError,
+  authApi,
+  getActiveApiWebsiteId,
+  getAuthToken,
+  gscApi,
+  indexCheckApi,
+  websitesApi,
+} from "@/services/api";
+import type { ApiIndexCheck, ApiIndexCheckResponse, ApiWebsite } from "@/types/api";
 import type { IndexedUrlRecord, IndexStatus } from "@/types/seo";
 import { Badge } from "@/components/ui/Badge";
 import { Modal } from "@/components/ui/Modal";
@@ -18,6 +32,7 @@ import { DemoBanner } from "@/components/ui/DemoBanner";
 import { KpiStrip } from "@/components/ui/KpiStrip";
 import { EChartBox } from "@/components/charts/EChartBox";
 import { downloadCsv } from "@/utils/csv";
+import { cn } from "@/utils/cn";
 
 const ALL_STATUSES: IndexStatus[] = [
   "Indexed",
@@ -33,9 +48,36 @@ const ALL_STATUSES: IndexStatus[] = [
 function getStatusBadgeVariant(status: IndexStatus) {
   if (status === "Indexed") return "success" as const;
   if (status === "Error") return "error" as const;
-  if (status === "Blocked by Robots.txt" || status === "Noindex") return "warning" as const;
+  if (status === "Blocked by Robots.txt" || status === "Noindex")
+    return "warning" as const;
   if (status === "Unknown") return "default" as const;
   return "info" as const;
+}
+
+function normalizeVerdict(verdict?: string | null): IndexStatus {
+  if (!verdict) return "Unknown";
+  const matched = ALL_STATUSES.find(
+    (s) => s.toLowerCase() === verdict.toLowerCase()
+  );
+  if (matched) return matched;
+  if (verdict.toUpperCase() === "PASS") return "Indexed";
+  if (verdict.toUpperCase() === "FAIL") return "Not Indexed";
+  return "Unknown";
+}
+
+function mapApiIndexToRecord(item: ApiIndexCheck): IndexedUrlRecord {
+  return {
+    id: String(item.id),
+    projectId: String(item.website_id),
+    url: item.checked_url,
+    indexStatus: normalizeVerdict(item.verdict),
+    httpStatus: item.http_status ?? 200,
+    lastCrawl: item.last_crawl_time
+      ? new Date(item.last_crawl_time).toLocaleString("vi-VN")
+      : "Chưa crawl",
+    coverageState: item.coverage_state || "—",
+    issue: item.issue_detail || "Không có vấn đề",
+  };
 }
 
 export function IndexCheckerPage() {
@@ -48,6 +90,18 @@ export function IndexCheckerPage() {
     theme,
   } = useDemo();
 
+  const location = useLocation();
+  const hasToken = !!getAuthToken();
+  const activeWebsiteId = getActiveApiWebsiteId();
+  const isApiMode = hasToken && activeWebsiteId !== null;
+
+  const [apiWebsite, setApiWebsite] = useState<ApiWebsite | null>(null);
+  const [gscConnected, setGscConnected] = useState(false);
+  const [apiData, setApiData] = useState<ApiIndexCheckResponse | null>(null);
+  const [loadingApi, setLoadingApi] = useState<boolean>(isApiMode);
+  const [apiError, setApiError] = useState<string | null>(null);
+  const [connectingGsc, setConnectingGsc] = useState(false);
+
   const [singleUrl, setSingleUrl] = useState("");
   const [bulkText, setBulkText] = useState("");
   const [bulkOpen, setBulkOpen] = useState(false);
@@ -56,19 +110,75 @@ export function IndexCheckerPage() {
   const [search, setSearch] = useState("");
   const [inspectItem, setInspectItem] = useState<IndexedUrlRecord | null>(null);
 
-  const projectRecords = useMemo(
-    () => indexRecords.filter((r) => r.projectId === activeProject.id),
-    [indexRecords, activeProject.id]
-  );
+  const fetchIndexChecks = useCallback(async () => {
+    if (!isApiMode || activeWebsiteId === null) {
+      setLoadingApi(false);
+      return;
+    }
+    setLoadingApi(true);
+    setApiError(null);
+    try {
+      const [meRes, site, checksRes] = await Promise.all([
+        authApi.me(),
+        websitesApi.get(activeWebsiteId),
+        indexCheckApi.list(activeWebsiteId),
+      ]);
+      setGscConnected(meRes.gsc_connected);
+      setApiWebsite(site);
+      setApiData(checksRes);
+    } catch (err) {
+      setApiError(
+        err instanceof ApiError
+          ? err.message
+          : "Không thể tải dữ liệu Index Checker từ Laravel API."
+      );
+    } finally {
+      setLoadingApi(false);
+    }
+  }, [activeWebsiteId, isApiMode]);
+
+  useEffect(() => {
+    fetchIndexChecks();
+  }, [fetchIndexChecks]);
+
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    if (params.get("gsc") === "connected") {
+      addToast(
+        "Đã kết nối Google Search Console",
+        "Bạn có thể bắt đầu kiểm tra trạng thái Index URL thật."
+      );
+    }
+  }, [addToast, location.search]);
+
+  const projectRecords = useMemo(() => {
+    if (isApiMode) {
+      return (apiData?.data || []).map(mapApiIndexToRecord);
+    }
+    return indexRecords.filter((r) => r.projectId === activeProject.id);
+  }, [activeProject.id, apiData, indexRecords, isApiMode]);
 
   const summary = useMemo(() => {
+    if (isApiMode && apiData) {
+      return {
+        total: apiData.summary.total_urls,
+        indexed: apiData.summary.indexed,
+        notIndexed: apiData.summary.not_indexed,
+        errors: apiData.summary.errors,
+        unknown: apiData.summary.unknown,
+      };
+    }
     const total = projectRecords.length;
-    const indexed = projectRecords.filter((r) => r.indexStatus === "Indexed").length;
+    const indexed = projectRecords.filter(
+      (r) => r.indexStatus === "Indexed"
+    ).length;
     const errors = projectRecords.filter((r) => r.indexStatus === "Error").length;
-    const unknown = projectRecords.filter((r) => r.indexStatus === "Unknown").length;
+    const unknown = projectRecords.filter(
+      (r) => r.indexStatus === "Unknown"
+    ).length;
     const notIndexed = total - indexed - errors - unknown;
     return { total, indexed, notIndexed, errors, unknown };
-  }, [projectRecords]);
+  }, [apiData, isApiMode, projectRecords]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -108,16 +218,61 @@ export function IndexCheckerPage() {
     [summary, isDark]
   );
 
-  const handleSingleCheck = (e: React.FormEvent) => {
+  const handleConnectGsc = async () => {
+    setConnectingGsc(true);
+    setApiError(null);
+    try {
+      const { auth_url } = await gscApi.getRedirectUrl();
+      window.location.href = auth_url;
+    } catch (err) {
+      const msg =
+        err instanceof ApiError
+          ? err.message
+          : "Không thể lấy đường dẫn xác thực Google Search Console.";
+      setApiError(msg);
+      addToast("Lỗi kết nối GSC", msg, "error");
+      setConnectingGsc(false);
+    }
+  };
+
+  const normalizeInputUrl = (raw: string): string => {
+    const domain = isApiMode
+      ? apiWebsite?.domain || ""
+      : activeProject.domain;
+    const base = isApiMode && apiWebsite?.base_url ? apiWebsite.base_url : `https://${domain}`;
+    if (/^https?:\/\//i.test(raw)) return raw;
+    return `${base.replace(/\/+$/, "")}${raw.startsWith("/") ? raw : `/${raw}`}`;
+  };
+
+  const handleSingleCheck = async (e: React.FormEvent) => {
     e.preventDefault();
     const raw = singleUrl.trim();
     if (!raw) {
-      addToast("Chưa nhập URL", "Vui lòng nhập đường dẫn cần kiểm tra mô phỏng.", "warning");
+      addToast("Chưa nhập URL", "Vui lòng nhập đường dẫn cần kiểm tra.", "warning");
       return;
     }
-    const normalized = raw.startsWith("http")
-      ? raw
-      : `https://${activeProject.domain}${raw.startsWith("/") ? raw : `/${raw}`}`;
+    const normalized = normalizeInputUrl(raw);
+
+    if (isApiMode && activeWebsiteId !== null) {
+      setChecking(true);
+      setApiError(null);
+      try {
+        await indexCheckApi.inspect(activeWebsiteId, { urls: [normalized] });
+        setSingleUrl("");
+        addToast("Đã kiểm tra Index URL", normalized);
+        await fetchIndexChecks();
+      } catch (err) {
+        const msg =
+          err instanceof ApiError
+            ? err.message
+            : "Kiểm tra URL thất bại.";
+        setApiError(msg);
+        addToast("Lỗi kiểm tra GSC", msg, "error");
+      } finally {
+        setChecking(false);
+      }
+      return;
+    }
 
     setChecking(true);
     setTimeout(() => {
@@ -129,24 +284,44 @@ export function IndexCheckerPage() {
     }, 550);
   };
 
-  const handleBulkCheck = () => {
+  const handleBulkCheck = async () => {
     const lines = bulkText
       .split(/\r?\n/)
       .map((l) => l.trim())
       .filter(Boolean)
-      .slice(0, 20);
+      .slice(0, 50);
     if (lines.length === 0) {
       addToast("Danh sách trống", "Hãy nhập mỗi dòng 1 URL để kiểm tra hàng loạt.", "warning");
       return;
     }
+
+    const urls = lines.map(normalizeInputUrl);
+
+    if (isApiMode && activeWebsiteId !== null) {
+      setChecking(true);
+      setApiError(null);
+      try {
+        await indexCheckApi.inspect(activeWebsiteId, { urls });
+        setBulkOpen(false);
+        setBulkText("");
+        addToast("Hoàn tất Bulk Check GSC", `Đã kiểm tra ${urls.length} URLs.`);
+        await fetchIndexChecks();
+      } catch (err) {
+        const msg =
+          err instanceof ApiError
+            ? err.message
+            : "Kiểm tra hàng loạt thất bại.";
+        setApiError(msg);
+        addToast("Lỗi Bulk Check GSC", msg, "error");
+      } finally {
+        setChecking(false);
+      }
+      return;
+    }
+
     setChecking(true);
     setTimeout(() => {
-      const newRecords = lines.map((line) => {
-        const normalized = line.startsWith("http")
-          ? line
-          : `https://${activeProject.domain}${line.startsWith("/") ? line : `/${line}`}`;
-        return mockInspectUrl(activeProject.id, normalized);
-      });
+      const newRecords = urls.slice(0, 20).map((u) => mockInspectUrl(activeProject.id, u));
       addIndexRecords(newRecords);
       setChecking(false);
       setBulkOpen(false);
@@ -156,8 +331,11 @@ export function IndexCheckerPage() {
   };
 
   const handleExportCsv = () => {
+    const domain = isApiMode
+      ? apiWebsite?.domain || "website"
+      : activeProject.domain;
     downloadCsv(
-      `index-checker-demo-${activeProject.domain}.csv`,
+      `index-checker-${domain}.csv`,
       ["URL", "Index Status", "HTTP Status", "Last Crawl", "Coverage State", "Issue"],
       filtered.map((r) => [
         r.url,
@@ -168,7 +346,7 @@ export function IndexCheckerPage() {
         r.issue,
       ])
     );
-    addToast("Đã xuất tệp CSV", `Đã tải xuống ${filtered.length} dòng dữ liệu mô phỏng.`);
+    addToast("Đã xuất tệp CSV", `Đã tải xuống ${filtered.length} dòng dữ liệu.`);
   };
 
   return (
@@ -179,11 +357,56 @@ export function IndexCheckerPage() {
             Index Checker
           </h1>
           <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-            Dự án: <strong>{activeProject.domain}</strong> • Thử nhập URL chứa{" "}
-            <code>/admin</code>, <code>/draft</code>, <code>/404</code>, <code>/new</code> để xem trạng thái mẫu
+            Dự án:{" "}
+            <strong>
+              {isApiMode ? apiWebsite?.domain || `#${activeWebsiteId}` : activeProject.domain}
+            </strong>
+            {isApiMode && apiData && (
+              <>
+                {" "}
+                • Quota còn lại hôm nay:{" "}
+                <strong>
+                  {apiData.summary.daily_quota_remaining}/{apiData.summary.daily_limit}
+                </strong>
+              </>
+            )}
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {isApiMode && (
+            <>
+              <button
+                type="button"
+                onClick={handleConnectGsc}
+                disabled={connectingGsc}
+                className={cn(
+                  "inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium transition-colors",
+                  gscConnected
+                    ? "border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300"
+                    : "border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 dark:border-indigo-800 dark:bg-indigo-950/50 dark:text-indigo-300"
+                )}
+              >
+                {gscConnected ? (
+                  <>
+                    <CheckCircle2 className="h-3.5 w-3.5" /> Đã kết nối GSC (Kết nối lại)
+                  </>
+                ) : (
+                  <>
+                    <Link2 className="h-3.5 w-3.5" /> Kết nối Google Search Console
+                  </>
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={fetchIndexChecks}
+                disabled={loadingApi}
+                className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
+                title="Tải lại"
+              >
+                <RefreshCw className={cn("h-3.5 w-3.5", loadingApi && "animate-spin")} />
+              </button>
+            </>
+          )}
           <button
             type="button"
             onClick={() => setBulkOpen(true)}
@@ -203,7 +426,30 @@ export function IndexCheckerPage() {
         </div>
       </div>
 
-      <DemoBanner message="Mô phỏng kiểm tra tình trạng lập chỉ mục URL theo logic quy tắc mẫu. KHÔNG gọi Google Search Console URL Inspection API." />
+      {isApiMode ? (
+        <div
+          className={cn(
+            "flex flex-wrap items-center justify-between gap-2 rounded-md border px-4 py-2.5 text-xs",
+            gscConnected
+              ? "border-emerald-200 bg-emerald-50/70 text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-300"
+              : "border-amber-200 bg-amber-50/70 text-amber-800 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-300"
+          )}
+        >
+          <span>
+            {gscConnected
+              ? "Tài khoản đã liên kết Google Search Console OAuth 2.0. Kết quả kiểm tra sử dụng GSC URL Inspection API thật."
+              : "Tài khoản chưa liên kết Google Search Console. Nhấn 'Kết nối Google Search Console' ở góc trên để cấp quyền trước khi kiểm tra URL thật."}
+          </span>
+        </div>
+      ) : (
+        <DemoBanner message="Mô phỏng kiểm tra tình trạng lập chỉ mục URL theo logic quy tắc mẫu. Đăng nhập tại My Projects để kết nối Google Search Console OAuth 2.0." />
+      )}
+
+      {apiError && (
+        <div className="rounded-md border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs text-rose-700 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-300">
+          {apiError}
+        </div>
+      )}
 
       {/* Unified Summary Strip + Donut */}
       <div className="grid grid-cols-1 divide-y divide-slate-200 rounded-md border border-slate-200 bg-white lg:grid-cols-12 lg:divide-x lg:divide-y-0 dark:divide-slate-800 dark:border-slate-800 dark:bg-slate-900">
@@ -235,7 +481,11 @@ export function IndexCheckerPage() {
             type="text"
             value={singleUrl}
             onChange={(e) => setSingleUrl(e.target.value)}
-            placeholder={`Nhập URL cần kiểm tra mô phỏng (vd: https://${activeProject.domain}/draft-bai-viet hoặc /san-pham-404)`}
+            placeholder={
+              isApiMode
+                ? `Nhập URL thuộc Property đã xác minh (vd: ${apiWebsite?.base_url || "https://example.vn"}/)`
+                : `Nhập URL cần kiểm tra mô phỏng (vd: https://${activeProject.domain}/draft-bai-viet)`
+            }
             className="flex-1 rounded-md border border-slate-200 bg-slate-50/70 px-3 py-1.5 text-sm outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-800"
           />
           <button
@@ -245,11 +495,11 @@ export function IndexCheckerPage() {
           >
             {checking ? (
               <>
-                <Loader2 className="h-3.5 w-3.5 animate-spin" /> Đang mô phỏng...
+                <Loader2 className="h-3.5 w-3.5 animate-spin" /> Đang kiểm tra...
               </>
             ) : (
               <>
-                <Play className="h-3.5 w-3.5" /> Kiểm tra URL (Mock)
+                <Play className="h-3.5 w-3.5" /> {isApiMode ? "Kiểm tra URL (GSC)" : "Kiểm tra URL (Mock)"}
               </>
             )}
           </button>
@@ -299,7 +549,13 @@ export function IndexCheckerPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-              {filtered.length === 0 ? (
+              {loadingApi ? (
+                <tr>
+                  <td colSpan={7} className="py-10 text-center text-xs text-slate-500">
+                    Đang tải lịch sử Index Checks từ PostgreSQL...
+                  </td>
+                </tr>
+              ) : filtered.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="py-10 text-center text-xs text-slate-500">
                     Không có URL nào khớp bộ lọc hiện tại.
@@ -307,8 +563,14 @@ export function IndexCheckerPage() {
                 </tr>
               ) : (
                 filtered.map((rec) => (
-                  <tr key={rec.id} className="transition-colors hover:bg-slate-50/80 dark:hover:bg-slate-800/40">
-                    <td className="max-w-[260px] truncate px-5 py-2.5 font-mono text-xs font-medium text-slate-800 dark:text-slate-200" title={rec.url}>
+                  <tr
+                    key={rec.id}
+                    className="transition-colors hover:bg-slate-50/80 dark:hover:bg-slate-800/40"
+                  >
+                    <td
+                      className="max-w-[260px] truncate px-5 py-2.5 font-mono text-xs font-medium text-slate-800 dark:text-slate-200"
+                      title={rec.url}
+                    >
                       {rec.url}
                     </td>
                     <td className="px-3 py-2.5">
@@ -333,7 +595,10 @@ export function IndexCheckerPage() {
                     <td className="px-3 py-2.5 text-xs text-slate-700 dark:text-slate-300">
                       {rec.coverageState}
                     </td>
-                    <td className="max-w-[220px] truncate px-3 py-2.5 text-xs text-slate-500" title={rec.issue}>
+                    <td
+                      className="max-w-[220px] truncate px-3 py-2.5 text-xs text-slate-500"
+                      title={rec.issue}
+                    >
                       {rec.issue}
                     </td>
                     <td className="px-5 py-2.5 text-right">
@@ -346,17 +611,19 @@ export function IndexCheckerPage() {
                         >
                           <Eye className="h-3.5 w-3.5" />
                         </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            deleteIndexRecord(rec.id);
-                            addToast("Đã xóa dòng kiểm tra", rec.url, "info");
-                          }}
-                          className="rounded p-1.5 text-slate-500 hover:bg-rose-50 hover:text-rose-600"
-                          title="Xóa"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
+                        {!isApiMode && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              deleteIndexRecord(rec.id);
+                              addToast("Đã xóa dòng kiểm tra", rec.url, "info");
+                            }}
+                            className="rounded p-1.5 text-slate-500 hover:bg-rose-50 hover:text-rose-600"
+                            title="Xóa"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        )}
                       </div>
                     </td>
                   </tr>
@@ -371,15 +638,19 @@ export function IndexCheckerPage() {
       <Modal
         open={bulkOpen}
         onClose={() => setBulkOpen(false)}
-        title="Bulk URL Input (Mô phỏng)"
-        subtitle="Nhập tối đa 20 URL (mỗi dòng 1 URL). Không gọi Google Search Console API."
+        title={isApiMode ? "Bulk URL Input (GSC API)" : "Bulk URL Input (Mô phỏng)"}
+        subtitle={
+          isApiMode
+            ? "Nhập tối đa 50 URL (mỗi dòng 1 URL) thuộc Property đã xác minh trên Google Search Console."
+            : "Nhập tối đa 20 URL (mỗi dòng 1 URL). Không gọi Google Search Console API."
+        }
       >
         <div className="space-y-4">
           <textarea
             rows={7}
             value={bulkText}
             onChange={(e) => setBulkText(e.target.value)}
-            placeholder={`https://${activeProject.domain}/trang-moi\nhttps://${activeProject.domain}/admin/login\nhttps://${activeProject.domain}/bai-viet-404\nhttps://${activeProject.domain}/draft-promo`}
+            placeholder={`https://${isApiMode ? apiWebsite?.domain || "example.vn" : activeProject.domain}/trang-moi\nhttps://${isApiMode ? apiWebsite?.domain || "example.vn" : activeProject.domain}/san-pham`}
             className="w-full rounded-md border border-slate-200 p-3 font-mono text-xs outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-800"
           />
           <div className="flex justify-end gap-2">
@@ -393,9 +664,10 @@ export function IndexCheckerPage() {
             <button
               type="button"
               onClick={handleBulkCheck}
-              className="rounded-md bg-indigo-600 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-indigo-700"
+              disabled={checking}
+              className="rounded-md bg-indigo-600 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-indigo-700 disabled:opacity-60"
             >
-              Chạy Bulk Check (Mock)
+              {checking ? "Đang kiểm tra..." : isApiMode ? "Chạy Bulk Check (GSC)" : "Chạy Bulk Check (Mock)"}
             </button>
           </div>
         </div>
@@ -405,7 +677,7 @@ export function IndexCheckerPage() {
       <Modal
         open={!!inspectItem}
         onClose={() => setInspectItem(null)}
-        title="Chi tiết kiểm tra URL (Mô phỏng)"
+        title={isApiMode ? "Chi tiết kiểm tra URL (GSC)" : "Chi tiết kiểm tra URL (Mô phỏng)"}
         subtitle={inspectItem?.url}
       >
         {inspectItem && (
@@ -414,7 +686,7 @@ export function IndexCheckerPage() {
               <Badge variant={getStatusBadgeVariant(inspectItem.indexStatus)}>
                 {inspectItem.indexStatus}
               </Badge>
-              <Badge variant="demo">Mock Inspection Result</Badge>
+              {!isApiMode && <Badge variant="demo">Mock Inspection Result</Badge>}
             </div>
             <div className="space-y-2 rounded-md border border-slate-200 bg-slate-50 p-3.5 dark:border-slate-800 dark:bg-slate-800">
               <p><strong>HTTP Status:</strong> {inspectItem.httpStatus}</p>

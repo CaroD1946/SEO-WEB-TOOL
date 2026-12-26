@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
@@ -13,43 +13,166 @@ import {
   CheckCircle2,
   Globe,
   Search,
+  LogIn,
+  LogOut,
+  RefreshCw,
+  Database,
 } from "lucide-react";
 import { useDemo } from "@/context/DemoContext";
 import type { SeoProject } from "@/types/seo";
+import type { ApiUser, ApiWebsite } from "@/types/api";
+import {
+  ApiError,
+  authApi,
+  getActiveApiWebsiteId,
+  getAuthToken,
+  setActiveApiWebsiteId,
+  websitesApi,
+} from "@/services/api";
+import { LoginPage } from "@/pages/LoginPage";
 import { Badge } from "@/components/ui/Badge";
 import { Modal } from "@/components/ui/Modal";
 import { DemoBanner } from "@/components/ui/DemoBanner";
 import { cn } from "@/utils/cn";
 
 const projectSchema = z.object({
-  name: z.string().min(2, "Tên website tối thiểu 2 ký tự").max(60, "Tên tối đa 60 ký tự"),
+  name: z
+    .string()
+    .min(2, "Tên website tối thiểu 2 ký tự")
+    .max(150, "Tên tối đa 150 ký tự"),
   domain: z
     .string()
-    .min(3, "Vui lòng nhập domain hợp lệ")
-    .regex(/^(https?:\/\/)?[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}(\/.*)?$/, "Định dạng domain chưa hợp lệ (vd: example.vn)"),
-  description: z.string().max(240, "Mô tả tối đa 240 ký tự"),
+    .min(3, "Vui lòng nhập URL hoặc domain hợp lệ")
+    .regex(
+      /^(https?:\/\/)?[a-zA-Z0-9.-]+(\.[a-zA-Z]{2,}|:\d+)(\/.*)?$/,
+      "Định dạng URL/domain chưa hợp lệ (vd: https://example.vn)"
+    ),
+  description: z.string().max(1000, "Mô tả tối đa 1000 ký tự"),
 });
 
 type ProjectFormValues = z.infer<typeof projectSchema>;
 
+function normalizeBaseUrl(input: string): string {
+  const trimmed = input.trim().replace(/\/+$/, "");
+  if (/^https?:\/\//i.test(trimmed)) {
+    return trimmed;
+  }
+  return `https://${trimmed}`;
+}
+
+function mapApiWebsiteToProject(site: ApiWebsite): SeoProject {
+  const statusMap: Record<ApiWebsite["status"], SeoProject["status"]> = {
+    active: "Healthy",
+    paused: "Needs Attention",
+    archived: "Critical",
+  };
+  return {
+    id: String(site.id),
+    name: site.name,
+    domain: site.domain,
+    description: site.description || "",
+    seoScore: site.latest_seo_score ?? 0,
+    organicClicks: 0,
+    organicImpressions: 0,
+    avgPosition: 0,
+    totalKeywords: 0,
+    indexedPages: site.indexed_pages ?? 0,
+    totalPages: site.total_pages ?? 0,
+    crawledUrls: site.total_pages ?? 0,
+    lastAudit: site.last_audit_at
+      ? new Date(site.last_audit_at).toLocaleString("vi-VN")
+      : "Chưa kiểm tra",
+    status: statusMap[site.status] ?? "Healthy",
+    isDemoData: true,
+  };
+}
+
 export function ProjectsPage() {
   const {
-    projects,
-    activeProject,
-    setActiveProjectId,
-    addProject,
-    updateProject,
-    deleteProject,
+    projects: demoProjects,
+    activeProject: demoActiveProject,
+    setActiveProjectId: setDemoActiveProjectId,
+    addProject: addDemoProject,
+    updateProject: updateDemoProject,
+    deleteProject: deleteDemoProject,
     addToast,
   } = useDemo();
+
+  const [authUser, setAuthUser] = useState<ApiUser | null>(null);
+  const [apiWebsites, setApiWebsites] = useState<ApiWebsite[]>([]);
+  const [activeApiId, setActiveApiIdState] = useState<number | null>(() =>
+    getActiveApiWebsiteId()
+  );
+  const [loadingApi, setLoadingApi] = useState<boolean>(!!getAuthToken());
+  const [authModalOpen, setAuthModalOpen] = useState(false);
 
   const [viewMode, setViewMode] = useState<"table" | "grid">("table");
   const [search, setSearch] = useState("");
   const [formOpen, setFormOpen] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
   const [editing, setEditing] = useState<SeoProject | null>(null);
   const [viewing, setViewing] = useState<SeoProject | null>(null);
   const [deleting, setDeleting] = useState<SeoProject | null>(null);
   const navigate = useNavigate();
+
+  const isApiMode = !!authUser;
+
+  const loadApiSession = useCallback(async () => {
+    const token = getAuthToken();
+    if (!token) {
+      setAuthUser(null);
+      setApiWebsites([]);
+      setLoadingApi(false);
+      return;
+    }
+    setLoadingApi(true);
+    try {
+      const [meRes, websites] = await Promise.all([
+        authApi.me(),
+        websitesApi.list(),
+      ]);
+      setAuthUser(meRes.user);
+      setApiWebsites(websites);
+      if (websites.length > 0) {
+        const storedId = getActiveApiWebsiteId();
+        const valid = websites.some((w) => w.id === storedId);
+        const nextId = valid ? storedId : websites[0].id;
+        setActiveApiIdState(nextId);
+        setActiveApiWebsiteId(nextId);
+      } else {
+        setActiveApiIdState(null);
+        setActiveApiWebsiteId(null);
+      }
+    } catch {
+      setAuthUser(null);
+      setApiWebsites([]);
+    } finally {
+      setLoadingApi(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadApiSession();
+  }, [loadApiSession]);
+
+  const projects: SeoProject[] = isApiMode
+    ? apiWebsites.map(mapApiWebsiteToProject)
+    : demoProjects;
+
+  const activeProject: SeoProject | undefined = isApiMode
+    ? projects.find((p) => Number(p.id) === activeApiId) || projects[0]
+    : demoActiveProject;
+
+  const setActiveProjectId = (id: string) => {
+    if (isApiMode) {
+      const numId = Number(id);
+      setActiveApiIdState(numId);
+      setActiveApiWebsiteId(numId);
+    } else {
+      setDemoActiveProjectId(id);
+    }
+  };
 
   const {
     register,
@@ -68,45 +191,127 @@ export function ProjectsPage() {
 
   const openAdd = () => {
     setEditing(null);
+    setFormError(null);
     reset({ name: "", domain: "", description: "" });
     setFormOpen(true);
   };
 
   const openEdit = (proj: SeoProject) => {
     setEditing(proj);
-    reset({ name: proj.name, domain: proj.domain, description: proj.description });
+    setFormError(null);
+    const matchingApi = isApiMode
+      ? apiWebsites.find((w) => String(w.id) === proj.id)
+      : null;
+    reset({
+      name: proj.name,
+      domain: matchingApi ? matchingApi.base_url : proj.domain,
+      description: proj.description,
+    });
     setFormOpen(true);
   };
 
-  const onSubmit = (values: ProjectFormValues) => {
-    if (editing) {
-      updateProject(editing.id, {
-        name: values.name,
-        domain: values.domain,
-        description: values.description || "",
-      });
-      addToast("Đã cập nhật Project", `${values.domain} đã được lưu vào trạng thái Demo.`);
-    } else {
-      const created = addProject({
-        name: values.name,
-        domain: values.domain,
-        description: values.description || "",
-      });
-      addToast("Đã thêm Project mới", `${created.domain} đã được tạo và kích hoạt (Mock Data).`);
+  const onSubmit = async (values: ProjectFormValues) => {
+    setFormError(null);
+    if (!isApiMode) {
+      if (editing) {
+        updateDemoProject(editing.id, {
+          name: values.name,
+          domain: values.domain,
+          description: values.description || "",
+        });
+        addToast("Đã cập nhật Project", `${values.domain} đã được lưu vào trạng thái Demo.`);
+      } else {
+        const created = addDemoProject({
+          name: values.name,
+          domain: values.domain,
+          description: values.description || "",
+        });
+        addToast("Đã thêm Project mới", `${created.domain} đã được tạo và kích hoạt (Mock Data).`);
+      }
+      setFormOpen(false);
+      return;
     }
-    setFormOpen(false);
+
+    setSubmitting(true);
+    try {
+      const baseUrl = normalizeBaseUrl(values.domain);
+      if (editing) {
+        const updated = await websitesApi.update(Number(editing.id), {
+          name: values.name,
+          base_url: baseUrl,
+          description: values.description || "",
+        });
+        setApiWebsites((prev) =>
+          prev.map((w) => (w.id === updated.id ? updated : w))
+        );
+        addToast("Đã cập nhật Website", `${updated.domain} đã lưu vào PostgreSQL.`);
+      } else {
+        const created = await websitesApi.create({
+          name: values.name,
+          base_url: baseUrl,
+          description: values.description || "",
+        });
+        setApiWebsites((prev) => [created, ...prev]);
+        setActiveApiIdState(created.id);
+        setActiveApiWebsiteId(created.id);
+        addToast("Đã thêm Website mới", `${created.domain} đã lưu bền vững vào PostgreSQL.`);
+      }
+      setFormOpen(false);
+    } catch (err) {
+      if (err instanceof ApiError) {
+        const fieldErr = err.errors
+          ? Object.values(err.errors).flat()[0]
+          : undefined;
+        setFormError(fieldErr || err.message);
+      } else {
+        setFormError("Không thể kết nối tới Laravel API.");
+      }
+    } finally {
+      setSubmitting(false);
+    }
   };
 
-  const handleConfirmDelete = () => {
+  const handleConfirmDelete = async () => {
     if (!deleting) return;
-    if (projects.length <= 1) {
-      addToast("Không thể xóa", "Phải giữ lại ít nhất 1 website mẫu trong phiên Demo.", "warning");
+    if (!isApiMode) {
+      if (projects.length <= 1) {
+        addToast("Không thể xóa", "Phải giữ lại ít nhất 1 website mẫu trong phiên Demo.", "warning");
+        setDeleting(null);
+        return;
+      }
+      deleteDemoProject(deleting.id);
+      addToast("Đã xóa Project", `${deleting.domain} đã bị xóa khỏi phiên Demo.`, "info");
       setDeleting(null);
       return;
     }
-    deleteProject(deleting.id);
-    addToast("Đã xóa Project", `${deleting.domain} đã bị xóa khỏi phiên Demo.`, "info");
-    setDeleting(null);
+
+    setSubmitting(true);
+    try {
+      const deletedId = Number(deleting.id);
+      await websitesApi.remove(deletedId);
+      const remaining = apiWebsites.filter((w) => w.id !== deletedId);
+      setApiWebsites(remaining);
+      if (activeApiId === deletedId) {
+        const nextId = remaining[0]?.id ?? null;
+        setActiveApiIdState(nextId);
+        setActiveApiWebsiteId(nextId);
+      }
+      addToast("Đã xóa Website", `${deleting.domain} đã bị xóa khỏi PostgreSQL.`, "info");
+      setDeleting(null);
+    } catch (err) {
+      const msg = err instanceof ApiError ? err.message : "Xóa website thất bại.";
+      addToast("Không thể xóa", msg, "error");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleLogout = async () => {
+    await authApi.logout();
+    setAuthUser(null);
+    setApiWebsites([]);
+    setActiveApiWebsiteId(null);
+    addToast("Đã đăng xuất", "Đã chuyển về chế độ Demo cục bộ.", "info");
   };
 
   return (
@@ -117,8 +322,10 @@ export function ProjectsPage() {
             My Projects
           </h1>
           <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-            {projects.length} website mẫu • Dự án đang kích hoạt:{" "}
-            <strong className="text-indigo-600 dark:text-indigo-400">{activeProject.domain}</strong>
+            {projects.length} website {isApiMode ? "(PostgreSQL)" : "mẫu"} • Dự án đang kích hoạt:{" "}
+            <strong className="text-indigo-600 dark:text-indigo-400">
+              {activeProject?.domain || "Chưa có"}
+            </strong>
           </p>
         </div>
 
@@ -163,6 +370,28 @@ export function ProjectsPage() {
             </button>
           </div>
 
+          {isApiMode ? (
+            <button
+              type="button"
+              onClick={loadApiSession}
+              disabled={loadingApi}
+              className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+              title="Đồng bộ lại từ Laravel API"
+            >
+              <RefreshCw className={cn("h-3.5 w-3.5", loadingApi && "animate-spin")} />
+              Refresh
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setAuthModalOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-md border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-medium text-indigo-700 hover:bg-indigo-100 dark:border-indigo-800 dark:bg-indigo-950/50 dark:text-indigo-300"
+            >
+              <LogIn className="h-3.5 w-3.5" />
+              Đăng nhập API
+            </button>
+          )}
+
           <button
             type="button"
             onClick={openAdd}
@@ -174,21 +403,58 @@ export function ProjectsPage() {
         </div>
       </div>
 
-      <DemoBanner message="Quản lý danh sách website mẫu trong phiên Demo (lưu tạm bằng React State & localStorage). Không thực hiện xác minh DNS hay kết nối máy chủ thật." />
+      {isApiMode && authUser ? (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-emerald-200 bg-emerald-50/70 px-4 py-2.5 text-xs dark:border-emerald-900 dark:bg-emerald-950/30">
+          <div className="flex items-center gap-2 text-emerald-800 dark:text-emerald-300">
+            <Database className="h-4 w-4 shrink-0" />
+            <span>
+              Đã kết nối <strong>Laravel API</strong> — Tài khoản:{" "}
+              <strong>{authUser.name}</strong> ({authUser.email}). Mọi thay đổi được lưu bền vững vào PostgreSQL.
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={handleLogout}
+            className="inline-flex items-center gap-1 rounded border border-emerald-300 bg-white px-2.5 py-1 text-[11px] font-medium text-emerald-800 hover:bg-emerald-50 dark:border-emerald-800 dark:bg-slate-900 dark:text-emerald-300"
+          >
+            <LogOut className="h-3 w-3" />
+            Đăng xuất
+          </button>
+        </div>
+      ) : (
+        <DemoBanner message="Đang ở chế độ Demo (Mock Data). Nhấn 'Đăng nhập API' ở góc trên để kết nối tài khoản Laravel Sanctum và lưu Website thật vào PostgreSQL." />
+      )}
 
-      {filtered.length === 0 ? (
+      {loadingApi ? (
+        <div className="rounded-md border border-slate-200 bg-white py-12 text-center text-xs text-slate-500 dark:border-slate-800 dark:bg-slate-900">
+          Đang tải danh sách website từ Laravel API...
+        </div>
+      ) : filtered.length === 0 ? (
         <div className="rounded-md border border-slate-200 bg-white py-12 text-center dark:border-slate-800 dark:bg-slate-900">
           <Globe className="mx-auto h-9 w-9 text-slate-300 dark:text-slate-600" />
           <p className="mt-3 text-sm font-medium text-slate-700 dark:text-slate-200">
-            Không tìm thấy website nào khớp "{search}"
+            {search
+              ? `Không tìm thấy website nào khớp "${search}"`
+              : "Chưa có website nào trong tài khoản của bạn"}
           </p>
-          <button
-            type="button"
-            onClick={() => setSearch("")}
-            className="mt-2 text-xs font-medium text-indigo-600 hover:underline"
-          >
-            Xóa bộ lọc tìm kiếm
-          </button>
+          {search ? (
+            <button
+              type="button"
+              onClick={() => setSearch("")}
+              className="mt-2 text-xs font-medium text-indigo-600 hover:underline"
+            >
+              Xóa bộ lọc tìm kiếm
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={openAdd}
+              className="mt-3 inline-flex items-center gap-1 rounded-md bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-indigo-700"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              Thêm Website đầu tiên
+            </button>
+          )}
         </div>
       ) : viewMode === "table" ? (
         <div className="overflow-hidden rounded-md border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
@@ -208,12 +474,17 @@ export function ProjectsPage() {
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                 {filtered.map((p) => {
-                  const isActive = p.id === activeProject.id;
+                  const isActive = activeProject?.id === p.id;
                   return (
-                    <tr key={p.id} className="transition-colors hover:bg-slate-50/80 dark:hover:bg-slate-800/40">
+                    <tr
+                      key={p.id}
+                      className="transition-colors hover:bg-slate-50/80 dark:hover:bg-slate-800/40"
+                    >
                       <td className="px-5 py-3">
                         <div className="flex items-center gap-2">
-                          <span className="font-medium text-slate-900 dark:text-white">{p.name}</span>
+                          <span className="font-medium text-slate-900 dark:text-white">
+                            {p.name}
+                          </span>
                           {isActive && <Badge variant="primary">Active</Badge>}
                         </div>
                         <p className="mt-0.5 line-clamp-1 max-w-xs text-[11px] text-slate-500">
@@ -226,11 +497,15 @@ export function ProjectsPage() {
                       <td className="px-4 py-3 text-right font-semibold tabular-nums">
                         {p.seoScore}/100
                       </td>
-                      <td className="px-4 py-3 text-right tabular-nums">{p.totalPages}</td>
+                      <td className="px-4 py-3 text-right tabular-nums">
+                        {p.totalPages}
+                      </td>
                       <td className="px-4 py-3 text-right font-medium text-emerald-600 tabular-nums">
                         {p.indexedPages}
                       </td>
-                      <td className="px-4 py-3 text-xs text-slate-500">{p.lastAudit}</td>
+                      <td className="px-4 py-3 text-xs text-slate-500">
+                        {p.lastAudit}
+                      </td>
                       <td className="px-4 py-3">
                         <Badge
                           variant={
@@ -294,7 +569,7 @@ export function ProjectsPage() {
       ) : (
         <div className="grid grid-cols-1 divide-y divide-slate-200 overflow-hidden rounded-md border border-slate-200 bg-white md:grid-cols-2 md:divide-x md:divide-y-0 xl:grid-cols-3 dark:divide-slate-800 dark:border-slate-800 dark:bg-slate-900">
           {filtered.map((p) => {
-            const isActive = p.id === activeProject.id;
+            const isActive = activeProject?.id === p.id;
             return (
               <div
                 key={p.id}
@@ -335,16 +610,28 @@ export function ProjectsPage() {
 
                 <div className="grid grid-cols-3 divide-x divide-slate-200 border-y border-slate-200 py-2.5 text-center dark:divide-slate-800 dark:border-slate-800">
                   <div>
-                    <p className="text-[10px] text-slate-500 uppercase">SEO Score</p>
-                    <p className="mt-0.5 text-sm font-semibold">{p.seoScore}/100</p>
+                    <p className="text-[10px] text-slate-500 uppercase">
+                      SEO Score
+                    </p>
+                    <p className="mt-0.5 text-sm font-semibold">
+                      {p.seoScore}/100
+                    </p>
                   </div>
                   <div>
-                    <p className="text-[10px] text-slate-500 uppercase">Pages</p>
-                    <p className="mt-0.5 text-sm font-semibold">{p.totalPages}</p>
+                    <p className="text-[10px] text-slate-500 uppercase">
+                      Pages
+                    </p>
+                    <p className="mt-0.5 text-sm font-semibold">
+                      {p.totalPages}
+                    </p>
                   </div>
                   <div>
-                    <p className="text-[10px] text-slate-500 uppercase">Indexed</p>
-                    <p className="mt-0.5 text-sm font-semibold text-emerald-600">{p.indexedPages}</p>
+                    <p className="text-[10px] text-slate-500 uppercase">
+                      Indexed
+                    </p>
+                    <p className="mt-0.5 text-sm font-semibold text-emerald-600">
+                      {p.indexedPages}
+                    </p>
                   </div>
                 </div>
 
@@ -401,14 +688,47 @@ export function ProjectsPage() {
         </div>
       )}
 
+      {/* Auth Modal */}
+      <Modal
+        open={authModalOpen}
+        onClose={() => setAuthModalOpen(false)}
+        title="Kết nối tài khoản Laravel API"
+        subtitle="Đăng nhập hoặc đăng ký tài khoản mới để lưu Website vào PostgreSQL."
+      >
+        <LoginPage
+          embedded
+          onAuthSuccess={() => {
+            setAuthModalOpen(false);
+            loadApiSession();
+          }}
+        />
+      </Modal>
+
       {/* Add / Edit Modal */}
       <Modal
         open={formOpen}
         onClose={() => setFormOpen(false)}
-        title={editing ? "Chỉnh sửa Project (Mock)" : "Thêm Website Mới (Mock)"}
-        subtitle="Lưu vào Mock State trình duyệt — không xác minh DNS hay kết nối máy chủ thật."
+        title={
+          editing
+            ? isApiMode
+              ? "Chỉnh sửa Website"
+              : "Chỉnh sửa Project (Mock)"
+            : isApiMode
+              ? "Thêm Website Mới"
+              : "Thêm Website Mới (Mock)"
+        }
+        subtitle={
+          isApiMode
+            ? "Gửi tới POST/PUT /api/websites (kiểm tra an toàn SSRF trên Backend)."
+            : "Lưu vào Mock State trình duyệt — đăng nhập API để lưu vào PostgreSQL."
+        }
       >
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+          {formError && (
+            <div className="rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-300">
+              {formError}
+            </div>
+          )}
           <div>
             <label className="block text-xs font-medium text-slate-700 dark:text-slate-200">
               Website Name *
@@ -424,15 +744,17 @@ export function ProjectsPage() {
           </div>
           <div>
             <label className="block text-xs font-medium text-slate-700 dark:text-slate-200">
-              Domain *
+              URL / Domain *
             </label>
             <input
               {...register("domain")}
-              placeholder="Ví dụ: techshop.vn"
+              placeholder="Ví dụ: https://techshop.vn"
               className="mt-1 w-full rounded-md border border-slate-200 px-3 py-1.5 text-sm outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-800"
             />
             {errors.domain && (
-              <p className="mt-1 text-xs text-rose-600">{errors.domain.message}</p>
+              <p className="mt-1 text-xs text-rose-600">
+                {errors.domain.message}
+              </p>
             )}
           </div>
           <div>
@@ -446,7 +768,9 @@ export function ProjectsPage() {
               className="mt-1 w-full rounded-md border border-slate-200 px-3 py-1.5 text-sm outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-800"
             />
             {errors.description && (
-              <p className="mt-1 text-xs text-rose-600">{errors.description.message}</p>
+              <p className="mt-1 text-xs text-rose-600">
+                {errors.description.message}
+              </p>
             )}
           </div>
           <div className="flex justify-end gap-2 pt-1">
@@ -459,9 +783,16 @@ export function ProjectsPage() {
             </button>
             <button
               type="submit"
-              className="rounded-md bg-indigo-600 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-indigo-700"
+              disabled={submitting}
+              className="rounded-md bg-indigo-600 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-indigo-700 disabled:opacity-60"
             >
-              {editing ? "Lưu thay đổi" : "Tạo Project Demo"}
+              {submitting
+                ? "Đang lưu..."
+                : editing
+                  ? "Lưu thay đổi"
+                  : isApiMode
+                    ? "Tạo Website"
+                    : "Tạo Project Demo"}
             </button>
           </div>
         </form>
@@ -476,14 +807,18 @@ export function ProjectsPage() {
       >
         {viewing && (
           <div className="space-y-3 text-sm">
-            <p className="text-xs text-slate-600 dark:text-slate-400">{viewing.description}</p>
+            <p className="text-xs text-slate-600 dark:text-slate-400">
+              {viewing.description}
+            </p>
             <div className="grid grid-cols-2 gap-3 rounded-md border border-slate-200 bg-slate-50 p-3.5 text-xs dark:border-slate-800 dark:bg-slate-800">
               <div>
                 <span className="text-slate-500">SEO Score:</span>{" "}
-                <strong className="text-indigo-600">{viewing.seoScore}/100</strong>
+                <strong className="text-indigo-600">
+                  {viewing.seoScore}/100
+                </strong>
               </div>
               <div>
-                <span className="text-slate-500">Organic Clicks (Mock):</span>{" "}
+                <span className="text-slate-500">Organic Clicks:</span>{" "}
                 <strong>{viewing.organicClicks.toLocaleString("vi-VN")}</strong>
               </div>
               <div>
@@ -519,11 +854,16 @@ export function ProjectsPage() {
         open={!!deleting}
         onClose={() => setDeleting(null)}
         title="Xác nhận xóa Project"
-        subtitle="Thao tác chỉ xóa khỏi dữ liệu Demo cục bộ"
+        subtitle={
+          isApiMode
+            ? "Thao tác sẽ xóa Website khỏi cơ sở dữ liệu PostgreSQL"
+            : "Thao tác chỉ xóa khỏi dữ liệu Demo cục bộ"
+        }
       >
         <div className="space-y-4 text-sm">
           <p className="text-slate-600 dark:text-slate-300">
-            Bạn có chắc chắn muốn xóa website <strong>{deleting?.domain}</strong> khỏi danh sách Demo?
+            Bạn có chắc chắn muốn xóa website{" "}
+            <strong>{deleting?.domain}</strong>?
           </p>
           <div className="flex justify-end gap-2">
             <button
@@ -536,9 +876,10 @@ export function ProjectsPage() {
             <button
               type="button"
               onClick={handleConfirmDelete}
-              className="rounded-md bg-rose-600 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-rose-700"
+              disabled={submitting}
+              className="rounded-md bg-rose-600 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-rose-700 disabled:opacity-60"
             >
-              Xác nhận xóa
+              {submitting ? "Đang xóa..." : "Xác nhận xóa"}
             </button>
           </div>
         </div>

@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import type { EChartsOption } from "echarts";
 import {
@@ -16,9 +16,18 @@ import {
   ArrowDownRight,
   Minus,
   ChevronRight,
+  Database,
+  RefreshCw,
 } from "lucide-react";
 import { useDemo } from "@/context/DemoContext";
 import { getPerformanceSeries } from "@/mock/projects";
+import {
+  ApiError,
+  getActiveApiWebsiteId,
+  getAuthToken,
+  overviewApi,
+} from "@/services/api";
+import type { ApiOverviewResponse } from "@/types/api";
 import type { OverviewIssue, TimeRange } from "@/types/seo";
 import { Badge } from "@/components/ui/Badge";
 import { Modal } from "@/components/ui/Modal";
@@ -39,6 +48,39 @@ export function OverviewPage() {
   const [range, setRange] = useState<TimeRange>("30d");
   const [selectedIssue, setSelectedIssue] = useState<OverviewIssue | null>(null);
   const navigate = useNavigate();
+
+  const hasToken = !!getAuthToken();
+  const activeWebsiteId = getActiveApiWebsiteId();
+  const isApiMode = hasToken && activeWebsiteId !== null;
+
+  const [apiData, setApiData] = useState<ApiOverviewResponse | null>(null);
+  const [loadingApi, setLoadingApi] = useState<boolean>(isApiMode);
+  const [apiError, setApiError] = useState<string | null>(null);
+
+  const fetchOverview = useCallback(async () => {
+    if (!isApiMode || activeWebsiteId === null) {
+      setLoadingApi(false);
+      return;
+    }
+    setLoadingApi(true);
+    setApiError(null);
+    try {
+      const data = await overviewApi.get(activeWebsiteId, range);
+      setApiData(data);
+    } catch (err) {
+      setApiError(
+        err instanceof ApiError
+          ? err.message
+          : "Không thể tải dữ liệu Overview từ Laravel API."
+      );
+    } finally {
+      setLoadingApi(false);
+    }
+  }, [activeWebsiteId, isApiMode, range]);
+
+  useEffect(() => {
+    fetchOverview();
+  }, [fetchOverview]);
 
   const perfPoints = useMemo(
     () => getPerformanceSeries(activeProject, range),
@@ -61,13 +103,34 @@ export function OverviewPage() {
     [activities, activeProject.id]
   );
 
+  const seoScore = isApiMode
+    ? apiData?.kpis.seo_health_score ??
+      apiData?.latest_pagespeed?.seo_score ??
+      0
+    : activeProject.seoScore;
+
+  const totalPages = isApiMode
+    ? apiData?.kpis.total_crawled_urls ?? 0
+    : activeProject.totalPages;
+
+  const indexedPages = isApiMode
+    ? apiData?.kpis.indexed_pages ?? 0
+    : activeProject.indexedPages;
+
   const issueCounts = useMemo(() => {
+    if (isApiMode && apiData) {
+      const critical = apiData.issues_summary.critical;
+      const warnings = apiData.issues_summary.warnings;
+      const notices = 0;
+      const passed = Math.max(0, 28 - critical * 2 - warnings);
+      return { critical, warnings, notices, passed };
+    }
     const critical = projectIssues.filter((i) => i.severity === "critical").length;
     const warnings = projectIssues.filter((i) => i.severity === "warning").length;
     const notices = projectIssues.filter((i) => i.severity === "notice").length;
     const passed = Math.max(18, 28 - critical * 2 - warnings);
     return { critical, warnings, notices, passed };
-  }, [projectIssues]);
+  }, [apiData, isApiMode, projectIssues]);
 
   const isDark = theme === "dark";
 
@@ -87,9 +150,9 @@ export function OverviewPage() {
             roundCap: true,
             itemStyle: {
               color:
-                activeProject.seoScore >= 85
+                seoScore >= 85
                   ? "#16a34a"
-                  : activeProject.seoScore >= 70
+                  : seoScore >= 70
                     ? "#4f46e5"
                     : "#d97706",
             },
@@ -118,11 +181,11 @@ export function OverviewPage() {
             fontSize: 11,
             color: isDark ? "#94a3b8" : "#64748b",
           },
-          data: [{ value: activeProject.seoScore, name: "SEO Health / 100" }],
+          data: [{ value: seoScore, name: "SEO Health / 100" }],
         },
       ],
     }),
-    [activeProject.seoScore, isDark]
+    [seoScore, isDark]
   );
 
   const performanceOption: EChartsOption = useMemo(
@@ -236,8 +299,16 @@ export function OverviewPage() {
   );
 
   const indexPct = Math.round(
-    (activeProject.indexedPages / Math.max(activeProject.totalPages, 1)) * 100
+    (indexedPages / Math.max(totalPages, 1)) * 100
   );
+
+  const displayDomain = isApiMode
+    ? apiData?.website.domain || `Website #${activeWebsiteId}`
+    : activeProject.domain;
+
+  const displayName = isApiMode
+    ? apiData?.website.name || "Đang tải..."
+    : activeProject.name;
 
   return (
     <div className="space-y-7">
@@ -246,26 +317,43 @@ export function OverviewPage() {
         <div>
           <div className="flex items-center gap-2">
             <h1 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-white">
-              {activeProject.domain}
+              {displayDomain}
             </h1>
             <Badge
               variant={
-                activeProject.status === "Healthy"
+                isApiMode
                   ? "success"
-                  : activeProject.status === "Needs Attention"
-                    ? "warning"
-                    : "error"
+                  : activeProject.status === "Healthy"
+                    ? "success"
+                    : activeProject.status === "Needs Attention"
+                      ? "warning"
+                      : "error"
               }
             >
-              {activeProject.status}
+              {isApiMode ? "PostgreSQL Live" : activeProject.status}
             </Badge>
           </div>
           <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-            {activeProject.name} • Kiểm tra gần nhất: {activeProject.lastAudit} (Dữ liệu mô phỏng)
+            {displayName} •{" "}
+            {isApiMode
+              ? apiData?.website.last_audit_at
+                ? `Kiểm tra gần nhất: ${new Date(apiData.website.last_audit_at).toLocaleString("vi-VN")}`
+                : "Chưa có lần kiểm tra nào"
+              : `Kiểm tra gần nhất: ${activeProject.lastAudit} (Dữ liệu mô phỏng)`}
           </p>
         </div>
 
         <div className="flex items-center gap-2">
+          {isApiMode && (
+            <button
+              type="button"
+              onClick={fetchOverview}
+              disabled={loadingApi}
+              className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+            >
+              <RefreshCw className={cn("h-3.5 w-3.5", loadingApi && "animate-spin")} />
+            </button>
+          )}
           <button
             type="button"
             onClick={() => navigate("/projects")}
@@ -283,35 +371,68 @@ export function OverviewPage() {
         </div>
       </div>
 
-      <DemoBanner message="Trang tổng quan hiển thị Mock Data cục bộ cho mục đích trình bày giao diện với người hướng dẫn — không kết nối Google Search Console hay PageSpeed API." />
+      {isApiMode ? (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-emerald-200 bg-emerald-50/70 px-4 py-2.5 text-xs text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-300">
+          <div className="flex items-center gap-2">
+            <Database className="h-4 w-4 shrink-0" />
+            <span>
+              Đang hiển thị số liệu tổng hợp thật từ <strong>Laravel Overview API</strong> (PostgreSQL).
+            </span>
+          </div>
+          <span className="font-mono text-[11px]">Range: {range}</span>
+        </div>
+      ) : (
+        <DemoBanner message="Trang tổng quan hiển thị Mock Data cục bộ — đăng nhập ở My Projects để xem SEO Health Score và số liệu thật từ PostgreSQL." />
+      )}
 
-      {/* Unified Horizontal KPI Strip (Divided by hairlines, zero separate cards) */}
+      {apiError && (
+        <div className="rounded-md border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs text-rose-700 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-300">
+          {apiError}
+        </div>
+      )}
+
+      {/* Unified Horizontal KPI Strip */}
       <KpiStrip
         items={[
           {
-            label: "Organic Clicks",
-            value: activeProject.organicClicks.toLocaleString("vi-VN"),
-            trend: "+12.4% (Mock)",
-            trendTone: "positive",
+            label: "SEO Health Score",
+            value: `${seoScore}/100`,
+            trend: isApiMode ? "Từ DB" : "Mock",
+            trendTone: seoScore >= 80 ? "positive" : "warning",
             icon: MousePointerClick,
+            onClick: () => navigate("/content-audit"),
           },
           {
-            label: "Impressions",
-            value: activeProject.organicImpressions.toLocaleString("vi-VN"),
-            trend: "+8.7% (Mock)",
-            trendTone: "positive",
+            label: "PageSpeed Perf",
+            value: isApiMode
+              ? apiData?.latest_pagespeed
+                ? `${apiData.latest_pagespeed.performance_score}/100`
+                : "—"
+              : activeProject.organicImpressions.toLocaleString("vi-VN"),
+            trend: isApiMode
+              ? apiData?.latest_pagespeed?.strategy || "Chưa đo"
+              : "+8.7% (Mock)",
+            trendTone: "neutral",
             icon: Eye,
+            onClick: () => navigate("/pagespeed"),
           },
           {
             label: "Avg Position",
-            value: `#${activeProject.avgPosition}`,
-            trend: "+1.3 bậc",
+            value: isApiMode
+              ? apiData?.kpis.average_position !== null &&
+                apiData?.kpis.average_position !== undefined
+                ? `#${apiData.kpis.average_position}`
+                : "—"
+              : `#${activeProject.avgPosition}`,
+            trend: isApiMode ? "Từ khóa theo dõi" : "+1.3 bậc",
             trendTone: "positive",
             icon: Target,
           },
           {
             label: "Total Keywords",
-            value: activeProject.totalKeywords,
+            value: isApiMode
+              ? apiData?.kpis.total_keywords ?? 0
+              : activeProject.totalKeywords,
             trend: "Rank Tracker",
             trendTone: "neutral",
             icon: Hash,
@@ -319,7 +440,7 @@ export function OverviewPage() {
           },
           {
             label: "Indexed Pages",
-            value: `${activeProject.indexedPages}/${activeProject.totalPages}`,
+            value: `${indexedPages}/${totalPages}`,
             trend: `${indexPct}% lập chỉ mục`,
             trendTone: indexPct >= 80 ? "positive" : "warning",
             icon: DatabaseZap,
@@ -327,7 +448,7 @@ export function OverviewPage() {
           },
           {
             label: "Crawled URLs",
-            value: activeProject.crawledUrls.toLocaleString("vi-VN"),
+            value: totalPages.toLocaleString("vi-VN"),
             trend: `${issueCounts.critical} critical`,
             trendTone: issueCounts.critical === 0 ? "positive" : "negative",
             icon: Globe2,
@@ -336,13 +457,13 @@ export function OverviewPage() {
         ]}
       />
 
-      {/* Unified Performance & Health Workspace (Single flat container divided vertically) */}
+      {/* Unified Performance & Health Workspace */}
       <section className="grid grid-cols-1 divide-y divide-slate-200 rounded-md border border-slate-200 bg-white lg:grid-cols-12 lg:divide-x lg:divide-y-0 dark:divide-slate-800 dark:border-slate-800 dark:bg-slate-900">
         <div className="p-5 lg:col-span-9">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                SEO Performance Trend (Mock Data)
+                SEO Performance Trend {isApiMode ? "(GSC / Trend)" : "(Mock Data)"}
               </h2>
               <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
                 Biến động Organic Clicks, Impressions và Average Position theo khoảng thời gian
@@ -377,7 +498,9 @@ export function OverviewPage() {
               <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
                 SEO Health Score
               </h2>
-              <Badge variant="demo">MOCK</Badge>
+              <Badge variant={isApiMode ? "success" : "demo"}>
+                {isApiMode ? "LIVE" : "MOCK"}
+              </Badge>
             </div>
             <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
               Tổng hợp kỹ thuật &amp; nội dung
@@ -392,7 +515,7 @@ export function OverviewPage() {
             <div className="flex items-center justify-between py-1.5">
               <span className="text-slate-500">Tổng URLs crawl</span>
               <span className="font-semibold text-slate-900 dark:text-white">
-                {activeProject.crawledUrls}
+                {totalPages}
               </span>
             </div>
             <div className="flex items-center justify-between py-1.5">
@@ -403,7 +526,7 @@ export function OverviewPage() {
         </div>
       </section>
 
-      {/* Unified SEO Issues & Recent Activities (Flat split panel with classified list rows) */}
+      {/* Unified SEO Issues & Recent Activities */}
       <section className="grid grid-cols-1 divide-y divide-slate-200 rounded-md border border-slate-200 bg-white xl:grid-cols-12 xl:divide-x xl:divide-y-0 dark:divide-slate-800 dark:border-slate-800 dark:bg-slate-900">
         {/* SEO Issues Classified List */}
         <div className="xl:col-span-7">
@@ -472,7 +595,20 @@ export function OverviewPage() {
 
           {/* Flat Classified Issue Rows */}
           <div className="divide-y divide-slate-100 dark:divide-slate-800">
-            {projectIssues.length === 0 ? (
+            {isApiMode ? (
+              <div className="px-5 py-6 text-center text-xs text-slate-500">
+                Tổng hợp từ DB: <strong>{issueCounts.critical}</strong> lỗi Critical và{" "}
+                <strong>{issueCounts.warnings}</strong> Warnings. Mở{" "}
+                <button
+                  type="button"
+                  onClick={() => navigate("/technical-audit")}
+                  className="font-medium text-indigo-600 hover:underline"
+                >
+                  Technical Audit
+                </button>{" "}
+                để xem chi tiết từng URL.
+              </div>
+            ) : projectIssues.length === 0 ? (
               <p className="px-5 py-8 text-center text-xs text-slate-500">
                 Chưa có lỗi mẫu cho dự án mới tạo này.
               </p>
@@ -529,38 +665,76 @@ export function OverviewPage() {
                 Recent Activities
               </h2>
               <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                Nhật ký hoạt động gần đây (Mock Log)
+                {isApiMode ? "Lịch sử Audit Jobs từ PostgreSQL" : "Nhật ký hoạt động gần đây (Mock Log)"}
               </p>
             </div>
           </div>
           <div className="divide-y divide-slate-100 dark:divide-slate-800">
-            {projectActivities.map((act) => (
-              <div key={act.id} className="flex items-start gap-3 px-5 py-3.5">
-                <span
-                  className={cn(
-                    "mt-1.5 h-2 w-2 shrink-0 rounded-full",
-                    act.status === "success"
-                      ? "bg-emerald-500"
-                      : act.status === "warning"
-                        ? "bg-amber-500"
-                        : "bg-indigo-500"
-                  )}
-                />
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center justify-between gap-2">
-                    <p className="text-xs font-semibold text-slate-900 dark:text-slate-100">
-                      {act.type}
-                    </p>
-                    <span className="shrink-0 text-[11px] text-slate-400">
-                      {act.timestamp}
-                    </span>
-                  </div>
-                  <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-400">
-                    {act.message}
-                  </p>
+            {isApiMode ? (
+              (apiData?.recent_jobs || []).length === 0 ? (
+                <div className="px-5 py-8 text-center text-xs text-slate-500">
+                  Chưa có Audit Job nào được chạy cho website này.
                 </div>
-              </div>
-            ))}
+              ) : (
+                (apiData?.recent_jobs || []).map((job) => (
+                  <div key={job.id} className="flex items-start gap-3 px-5 py-3.5">
+                    <span
+                      className={cn(
+                        "mt-1.5 h-2 w-2 shrink-0 rounded-full",
+                        job.status === "completed" || job.status === "done"
+                          ? "bg-emerald-500"
+                          : job.status === "failed"
+                            ? "bg-rose-500"
+                            : "bg-indigo-500"
+                      )}
+                    />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                          {job.job_type} ({job.status})
+                        </p>
+                        <span className="shrink-0 text-[11px] text-slate-400">
+                          {job.created_at
+                            ? new Date(job.created_at).toLocaleString("vi-VN")
+                            : "—"}
+                        </span>
+                      </div>
+                      <p className="mt-0.5 font-mono text-[11px] text-slate-500">
+                        Tiến độ: {job.progress_pct}% • ID: {job.id.slice(0, 8)}...
+                      </p>
+                    </div>
+                  </div>
+                ))
+              )
+            ) : (
+              projectActivities.map((act) => (
+                <div key={act.id} className="flex items-start gap-3 px-5 py-3.5">
+                  <span
+                    className={cn(
+                      "mt-1.5 h-2 w-2 shrink-0 rounded-full",
+                      act.status === "success"
+                        ? "bg-emerald-500"
+                        : act.status === "warning"
+                          ? "bg-amber-500"
+                          : "bg-indigo-500"
+                    )}
+                  />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                        {act.type}
+                      </p>
+                      <span className="shrink-0 text-[11px] text-slate-400">
+                        {act.timestamp}
+                      </span>
+                    </div>
+                    <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-400">
+                      {act.message}
+                    </p>
+                  </div>
+                </div>
+              ))
+            )}
           </div>
         </div>
       </section>
@@ -570,10 +744,10 @@ export function OverviewPage() {
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-5 py-3.5 dark:border-slate-800">
           <div>
             <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-              Keyword Overview (Sample Tracked Keywords)
+              Keyword Overview
             </h2>
             <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-              Danh sách từ khóa đang theo dõi (Mock Data)
+              {isApiMode ? "Danh sách từ khóa đang theo dõi từ PostgreSQL" : "Danh sách từ khóa đang theo dõi (Mock Data)"}
             </p>
           </div>
           <button
@@ -598,47 +772,101 @@ export function OverviewPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-              {projectKeywords.map((kw) => {
-                const change = kw.previousPosition - kw.position;
-                return (
-                  <tr
-                    key={kw.id}
-                    className="transition-colors hover:bg-slate-50/80 dark:hover:bg-slate-800/40"
-                  >
-                    <td className="px-5 py-2.5 font-medium text-slate-900 dark:text-slate-100">
-                      {kw.keyword}
-                    </td>
-                    <td className="px-4 py-2.5 text-right font-semibold text-indigo-600 tabular-nums dark:text-indigo-400">
-                      {kw.position}
-                    </td>
-                    <td className="px-4 py-2.5 text-right text-slate-500 tabular-nums dark:text-slate-400">
-                      {kw.previousPosition}
-                    </td>
-                    <td className="px-4 py-2.5 text-right tabular-nums">
-                      {change > 0 ? (
-                        <span className="inline-flex items-center gap-0.5 text-xs font-medium text-emerald-600 dark:text-emerald-400">
-                          <ArrowUpRight className="h-3.5 w-3.5" />+{change}
-                        </span>
-                      ) : change < 0 ? (
-                        <span className="inline-flex items-center gap-0.5 text-xs font-medium text-rose-600 dark:text-rose-400">
-                          <ArrowDownRight className="h-3.5 w-3.5" />
-                          {change}
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-0.5 text-xs text-slate-400">
-                          <Minus className="h-3.5 w-3.5" />0
-                        </span>
-                      )}
-                    </td>
-                    <td className="px-4 py-2.5 text-right text-slate-700 tabular-nums dark:text-slate-300">
-                      {kw.searchVolume.toLocaleString("vi-VN")}
-                    </td>
-                    <td className="px-5 py-2.5 font-mono text-xs text-slate-500 dark:text-slate-400">
-                      {kw.rankingUrl}
+              {isApiMode ? (
+                (apiData?.top_keywords || []).length === 0 ? (
+                  <tr>
+                    <td colSpan={6} className="px-5 py-8 text-center text-xs text-slate-500">
+                      Chưa có từ khóa nào được theo dõi.
                     </td>
                   </tr>
-                );
-              })}
+                ) : (
+                  (apiData?.top_keywords || []).map((kw) => {
+                    const pos = kw.current_position ?? 0;
+                    const prev = kw.previous_position ?? pos;
+                    const change = prev - pos;
+                    return (
+                      <tr
+                        key={kw.id}
+                        className="transition-colors hover:bg-slate-50/80 dark:hover:bg-slate-800/40"
+                      >
+                        <td className="px-5 py-2.5 font-medium text-slate-900 dark:text-slate-100">
+                          {kw.keyword}
+                        </td>
+                        <td className="px-4 py-2.5 text-right font-semibold text-indigo-600 tabular-nums dark:text-indigo-400">
+                          {pos > 0 ? pos : "—"}
+                        </td>
+                        <td className="px-4 py-2.5 text-right text-slate-500 tabular-nums dark:text-slate-400">
+                          {prev > 0 ? prev : "—"}
+                        </td>
+                        <td className="px-4 py-2.5 text-right tabular-nums">
+                          {change > 0 ? (
+                            <span className="inline-flex items-center gap-0.5 text-xs font-medium text-emerald-600 dark:text-emerald-400">
+                              <ArrowUpRight className="h-3.5 w-3.5" />+{change}
+                            </span>
+                          ) : change < 0 ? (
+                            <span className="inline-flex items-center gap-0.5 text-xs font-medium text-rose-600 dark:text-rose-400">
+                              <ArrowDownRight className="h-3.5 w-3.5" />
+                              {change}
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-0.5 text-xs text-slate-400">
+                              <Minus className="h-3.5 w-3.5" />0
+                            </span>
+                          )}
+                        </td>
+                        <td className="px-4 py-2.5 text-right text-slate-700 tabular-nums dark:text-slate-300">
+                          {(kw.search_volume ?? 0).toLocaleString("vi-VN")}
+                        </td>
+                        <td className="px-5 py-2.5 font-mono text-xs text-slate-500 dark:text-slate-400">
+                          {kw.ranked_url || "—"}
+                        </td>
+                      </tr>
+                    );
+                  })
+                )
+              ) : (
+                projectKeywords.map((kw) => {
+                  const change = kw.previousPosition - kw.position;
+                  return (
+                    <tr
+                      key={kw.id}
+                      className="transition-colors hover:bg-slate-50/80 dark:hover:bg-slate-800/40"
+                    >
+                      <td className="px-5 py-2.5 font-medium text-slate-900 dark:text-slate-100">
+                        {kw.keyword}
+                      </td>
+                      <td className="px-4 py-2.5 text-right font-semibold text-indigo-600 tabular-nums dark:text-indigo-400">
+                        {kw.position}
+                      </td>
+                      <td className="px-4 py-2.5 text-right text-slate-500 tabular-nums dark:text-slate-400">
+                        {kw.previousPosition}
+                      </td>
+                      <td className="px-4 py-2.5 text-right tabular-nums">
+                        {change > 0 ? (
+                          <span className="inline-flex items-center gap-0.5 text-xs font-medium text-emerald-600 dark:text-emerald-400">
+                            <ArrowUpRight className="h-3.5 w-3.5" />+{change}
+                          </span>
+                        ) : change < 0 ? (
+                          <span className="inline-flex items-center gap-0.5 text-xs font-medium text-rose-600 dark:text-rose-400">
+                            <ArrowDownRight className="h-3.5 w-3.5" />
+                            {change}
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-0.5 text-xs text-slate-400">
+                            <Minus className="h-3.5 w-3.5" />0
+                          </span>
+                        )}
+                      </td>
+                      <td className="px-4 py-2.5 text-right text-slate-700 tabular-nums dark:text-slate-300">
+                        {kw.searchVolume.toLocaleString("vi-VN")}
+                      </td>
+                      <td className="px-5 py-2.5 font-mono text-xs text-slate-500 dark:text-slate-400">
+                        {kw.rankingUrl}
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
             </tbody>
           </table>
         </div>
