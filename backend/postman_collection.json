@@ -1,0 +1,232 @@
+{
+  "info": {
+    "name": "SEO Management & Intelligence Platform API",
+    "description": "Shared REST API collection matching API_Contract.md (Auth, Websites, Jobs, PageSpeed, Audits, GSC Index Checker, Keywords, Overview, Reports).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "base_url", "value": "http://localhost:8000/api" },
+    { "key": "token", "value": "" },
+    { "key": "website_id", "value": "1" },
+    { "key": "job_id", "value": "" },
+    { "key": "keyword_id", "value": "1" }
+  ],
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      { "key": "token", "value": "{{token}}", "type": "string" }
+    ]
+  },
+  "item": [
+    {
+      "name": "Health",
+      "item": [
+        {
+          "name": "GET Health",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "GET",
+            "url": "{{base_url}}/health"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Auth",
+      "item": [
+        {
+          "name": "Register",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Intern Member 2\",\n  \"email\": \"intern2@example.com\",\n  \"password\": \"Password123!\",\n  \"password_confirmation\": \"Password123!\"\n}"
+            },
+            "url": "{{base_url}}/auth/register"
+          }
+        },
+        {
+          "name": "Login",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"intern2@example.com\",\n  \"password\": \"Password123!\"\n}"
+            },
+            "url": "{{base_url}}/auth/login"
+          }
+        },
+        {
+          "name": "Me",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/auth/me"
+          }
+        },
+        {
+          "name": "Logout",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/auth/logout"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Websites",
+      "item": [
+        {
+          "name": "List Websites",
+          "request": { "method": "GET", "url": "{{base_url}}/websites" }
+        },
+        {
+          "name": "Create Website",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Carod Library\",\n  \"base_url\": \"https://carodlibrary.id.vn\",\n  \"description\": \"Main SEO target site\"\n}"
+            },
+            "url": "{{base_url}}/websites"
+          }
+        },
+        {
+          "name": "Update Website",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Carod Library Updated\",\n  \"status\": \"active\"\n}"
+            },
+            "url": "{{base_url}}/websites/{{website_id}}"
+          }
+        },
+        {
+          "name": "Delete Website",
+          "request": { "method": "DELETE", "url": "{{base_url}}/websites/{{website_id}}" }
+        }
+      ]
+    },
+    {
+      "name": "Jobs & Audits",
+      "item": [
+        {
+          "name": "Poll Job Status",
+          "request": { "method": "GET", "url": "{{base_url}}/jobs/{{job_id}}" }
+        },
+        {
+          "name": "Run PageSpeed Analysis",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"url\": \"https://carodlibrary.id.vn\",\n  \"strategy\": \"mobile\",\n  \"force_refresh\": false\n}"
+            },
+            "url": "{{base_url}}/websites/{{website_id}}/pagespeed"
+          }
+        },
+        {
+          "name": "Get PageSpeed Reports",
+          "request": { "method": "GET", "url": "{{base_url}}/websites/{{website_id}}/pagespeed?strategy=mobile" }
+        },
+        {
+          "name": "Run Content Audit",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"input_type\": \"url\",\n  \"target_url\": \"https://carodlibrary.id.vn\",\n  \"target_keyword\": \"seo platform\"\n}"
+            },
+            "url": "{{base_url}}/websites/{{website_id}}/content-audit"
+          }
+        },
+        {
+          "name": "Run Technical Audit",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"max_pages\": 50,\n  \"use_js_render\": false\n}"
+            },
+            "url": "{{base_url}}/websites/{{website_id}}/technical-audit"
+          }
+        },
+        {
+          "name": "Get Technical Audit Results",
+          "request": { "method": "GET", "url": "{{base_url}}/websites/{{website_id}}/technical-audit" }
+        }
+      ]
+    },
+    {
+      "name": "GSC & Index Checker",
+      "item": [
+        {
+          "name": "Get GSC OAuth URL",
+          "request": { "method": "GET", "url": "{{base_url}}/auth/gsc/redirect" }
+        },
+        {
+          "name": "Inspect URLs via GSC",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"urls\": [\"https://carodlibrary.id.vn/\"]\n}"
+            },
+            "url": "{{base_url}}/websites/{{website_id}}/index-checks"
+          }
+        },
+        {
+          "name": "Get Index Checks",
+          "request": { "method": "GET", "url": "{{base_url}}/websites/{{website_id}}/index-checks" }
+        }
+      ]
+    },
+    {
+      "name": "Keywords, Overview & Reports",
+      "item": [
+        {
+          "name": "List Keywords",
+          "request": { "method": "GET", "url": "{{base_url}}/websites/{{website_id}}/keywords" }
+        },
+        {
+          "name": "Add Keyword",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"keyword\": \"seo website\",\n  \"country\": \"VN\",\n  \"device\": \"desktop\",\n  \"search_intent\": \"informational\",\n  \"search_volume\": 1800,\n  \"keyword_difficulty\": 42,\n  \"current_position\": 12\n}"
+            },
+            "url": "{{base_url}}/websites/{{website_id}}/keywords"
+          }
+        },
+        {
+          "name": "Get Keyword Rankings",
+          "request": { "method": "GET", "url": "{{base_url}}/keywords/{{keyword_id}}/rankings" }
+        },
+        {
+          "name": "Keyword Research",
+          "request": { "method": "GET", "url": "{{base_url}}/websites/{{website_id}}/keyword-research?seed=seo&country=VN&language=vi" }
+        },
+        {
+          "name": "Website Overview",
+          "request": { "method": "GET", "url": "{{base_url}}/websites/{{website_id}}/overview?range=30d" }
+        },
+        {
+          "name": "Website Reports",
+          "request": { "method": "GET", "url": "{{base_url}}/websites/{{website_id}}/reports?type=overview" }
+        }
+      ]
+    }
+  ]
+}

@@ -10,3 +10,8 @@ dist-ssr
 ~$*
 Project_Diagrams
 README.md
+API_Contract.md
+docker-compose.yml
+backend
+seo-engine
+

@@ -20,3 +20,15 @@ pnpm-debug.log*
 
 # Outdated 10-week PDF backup if still present locally
 Ke_Hoach_Thuc_Tap_IT_SEO_Platform.pdf
+
+# Backend (Laravel) & Python SEO Engine secrets / vendor
+backend/vendor/
+backend/.env
+backend/.env.*.local
+backend/storage/*.key
+backend/database/*.sqlite
+seo-engine/.venv/
+seo-engine/__pycache__/
+seo-engine/.pytest_cache/
+seo-engine/.env
+
