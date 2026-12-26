@@ -401,3 +401,44 @@ def test_technical_bom_sitemap_and_missing_robots_schema():
     parsed = parse_sitemap_xml(bom_xml)
     assert parsed["valid_xml"] is True
     assert parsed["url_count"] == 1
+
+
+def test_internal_content_audit_enforces_secret_and_handles_laravel_payload(monkeypatch):
+    monkeypatch.setenv("INTERNAL_ENGINE_SECRET", "top-secret-123")
+    client = TestClient(app)
+
+    unauthorized = client.post(
+        "/internal/content-audit",
+        json={"input_type": "html", "html_content": "<h1>Hi</h1>", "target_url": "https://example.com"},
+    )
+    assert unauthorized.status_code == 401
+
+    authorized = client.post(
+        "/internal/content-audit",
+        headers={"X-Internal-Secret": "top-secret-123"},
+        json={
+            "input_type": "html",
+            "target_url": "https://example.com/post",
+            "html_content": "<html><head><title>Laravel SEO Integration Guide</title><meta name='description' content='Detailed guide covering Laravel and Python integration cleanly.'></head><body><h1>SEO Integration</h1><p>Content text here.</p></body></html>",
+            "target_keyword": "seo",
+        },
+    )
+    assert authorized.status_code == 200
+    body = authorized.json()
+    assert body["url"] == "https://example.com/post"
+    assert isinstance(body["seo_score"], int)
+    assert body["title"]["text"] == "Laravel SEO Integration Guide"
+    assert body["headings"]["h1"] == ["SEO Integration"]
+
+
+def test_internal_technical_audit_validates_secret_and_blocks_ssrf(monkeypatch):
+    monkeypatch.setenv("INTERNAL_ENGINE_SECRET", "top-secret-123")
+    client = TestClient(app)
+
+    res = client.post(
+        "/internal/technical-audit",
+        headers={"X-Internal-Secret": "top-secret-123"},
+        json={"base_url": "http://127.0.0.1:8000", "max_pages": 10},
+    )
+    assert res.status_code == 400
+    assert "Blocked unsafe URL" in res.json()["detail"]

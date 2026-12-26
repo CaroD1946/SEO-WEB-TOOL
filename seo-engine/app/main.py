@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import html as html_lib
+import os
 from typing import Optional
 
 import httpx
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, Header, HTTPException
 from pydantic import BaseModel, Field, field_validator
 
 from app.security.ssrf import SSRFError
@@ -69,6 +71,31 @@ class SerpCheckRequest(BaseModel):
     @classmethod
     def _validate_fields_non_blank(cls, v: str) -> str:
         return _require_non_blank(v)
+
+
+class InternalContentAuditRequest(BaseModel):
+    input_type: str = Field(default="url")
+    target_url: Optional[str] = None
+    url: Optional[str] = None
+    html_content: Optional[str] = None
+    html: Optional[str] = None
+    raw_text: Optional[str] = None
+    target_keyword: Optional[str] = None
+
+
+class InternalTechnicalAuditRequest(BaseModel):
+    base_url: Optional[str] = None
+    url: Optional[str] = None
+    max_depth: int = Field(default=2, ge=0, le=3)
+    max_pages: int = Field(default=50, ge=1, le=200)
+    respect_robots: bool = Field(default=True)
+    include_technical: bool = Field(default=True)
+
+
+def _verify_internal_secret(x_internal_secret: Optional[str]) -> None:
+    expected = os.environ.get("INTERNAL_ENGINE_SECRET", "").strip()
+    if expected and x_internal_secret != expected:
+        raise HTTPException(status_code=401, detail="Invalid internal engine secret")
 
 
 @app.get("/health")
@@ -136,4 +163,56 @@ async def serp_check(payload: SerpCheckRequest) -> dict:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     except httpx.HTTPError as exc:
         raise HTTPException(status_code=502, detail=f"SERP provider error: {exc}") from exc
+
+
+@app.post("/internal/content-audit")
+async def internal_content_audit(
+    payload: InternalContentAuditRequest,
+    x_internal_secret: Optional[str] = Header(default=None),
+) -> dict:
+    _verify_internal_secret(x_internal_secret)
+    target_url = (payload.target_url or payload.url or "").strip() or "https://example.com"
+    raw_html = payload.html_content if payload.html_content is not None else payload.html
+
+    if payload.input_type == "text" or (raw_html is None and payload.raw_text is not None):
+        escaped = html_lib.escape(payload.raw_text or "")
+        wrapped = f"<html><head><title>Draft Content</title></head><body><p>{escaped}</p></body></html>"
+        return analyze_html(wrapped, url=target_url, target_keyword=payload.target_keyword)
+
+    if raw_html is not None:
+        return analyze_html(raw_html, url=target_url, target_keyword=payload.target_keyword)
+
+    if not (payload.target_url or payload.url):
+        raise HTTPException(status_code=422, detail="target_url or html_content is required")
+
+    try:
+        return await analyze_url(target_url, target_keyword=payload.target_keyword)
+    except SSRFError as exc:
+        raise HTTPException(status_code=400, detail=f"Blocked unsafe URL: {exc}") from exc
+    except httpx.HTTPError as exc:
+        raise HTTPException(status_code=502, detail=f"Upstream fetch failed: {exc}") from exc
+
+
+@app.post("/internal/technical-audit")
+async def internal_technical_audit(
+    payload: InternalTechnicalAuditRequest,
+    x_internal_secret: Optional[str] = Header(default=None),
+) -> dict:
+    _verify_internal_secret(x_internal_secret)
+    start_url = (payload.base_url or payload.url or "").strip()
+    if not start_url:
+        raise HTTPException(status_code=422, detail="base_url is required")
+
+    try:
+        return await crawl_site(
+            start_url,
+            max_depth=payload.max_depth,
+            max_pages=min(payload.max_pages, 100),
+            respect_robots=payload.respect_robots,
+            include_technical=payload.include_technical,
+        )
+    except SSRFError as exc:
+        raise HTTPException(status_code=400, detail=f"Blocked unsafe URL: {exc}") from exc
+    except httpx.HTTPError as exc:
+        raise HTTPException(status_code=502, detail=f"Crawl failed: {exc}") from exc
 

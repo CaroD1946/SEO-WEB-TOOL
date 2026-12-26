@@ -7,6 +7,7 @@ use App\Models\CrawledPage;
 use App\Services\PythonEngineClient;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Support\Str;
 use Throwable;
 
 class RunContentAuditJob implements ShouldQueue
@@ -41,17 +42,27 @@ class RunContentAuditJob implements ShouldQueue
 
         try {
             $result = $client->analyzeContent($this->payload);
-            $url = (string) ($this->payload['target_url'] ?? $job->website->base_url);
+            $url = (string) ($this->payload['target_url'] ?? $result['url'] ?? $job->website->base_url);
+
+            $rawTitle = is_array($result['title'] ?? null)
+                ? ($result['title']['text'] ?? null)
+                : ($result['title'] ?? null);
+            $rawDesc = is_array($result['meta_description'] ?? null)
+                ? ($result['meta_description']['text'] ?? null)
+                : ($result['meta_description'] ?? null);
+            $rawH1 = $result['h1']
+                ?? ($result['headings']['h1'][0] ?? null);
 
             CrawledPage::create([
                 'website_id' => $job->website_id,
                 'audit_job_id' => $job->id,
                 'url' => $url,
                 'url_hash' => hash('sha256', $url),
-                'http_status' => 200,
-                'title' => $result['title'] ?? null,
-                'meta_description' => $result['meta_description'] ?? null,
-                'h1' => $result['h1'] ?? null,
+                'http_status' => (int) ($result['http_status'] ?? 200),
+                'title' => $rawTitle !== null ? Str::limit((string) $rawTitle, 512, '') : null,
+                'meta_description' => $rawDesc !== null ? (string) $rawDesc : null,
+                'h1' => $rawH1 !== null ? Str::limit((string) $rawH1, 512, '') : null,
+                'canonical_url' => $result['canonical'] ?? $result['canonical_url'] ?? null,
                 'word_count' => (int) ($result['word_count'] ?? 0),
                 'seo_score' => isset($result['seo_score']) ? (int) $result['seo_score'] : null,
                 'issues_count' => count($result['issues'] ?? []),

@@ -166,4 +166,84 @@ class AuditAndKeywordTest extends TestCase
         ]);
         $this->assertDatabaseCount('keyword_ideas', 7);
     }
+
+    public function test_laravel_jobs_normalize_python_seo_engine_response_shapes(): void
+    {
+        config(['services.python_engine.secret' => 'test-secret-key']);
+
+        $user = User::factory()->create();
+        $website = Website::create([
+            'user_id' => $user->id,
+            'name' => 'Carod',
+            'domain' => 'carodlibrary.id.vn',
+            'base_url' => 'https://carodlibrary.id.vn',
+            'status' => 'active',
+        ]);
+
+        Http::fake([
+            '*/internal/content-audit' => Http::response([
+                'url' => 'https://carodlibrary.id.vn/guide',
+                'seo_score' => 86,
+                'title' => ['text' => 'Python Nested Title', 'length' => 19],
+                'meta_description' => ['text' => 'Python nested meta description.', 'length' => 31],
+                'headings' => ['h1' => ['Main Heading H1'], 'h2' => []],
+                'canonical' => 'https://carodlibrary.id.vn/guide',
+                'word_count' => 620,
+                'issues' => [['code' => 'IMG_ALT', 'severity' => 'warning', 'message' => 'Missing alt']],
+            ], 200),
+            '*/internal/technical-audit' => Http::response([
+                'pages' => [
+                    [
+                        'url' => 'https://carodlibrary.id.vn/',
+                        'status_code' => 200,
+                        'title' => 'Carod Home',
+                        'canonical' => 'https://carodlibrary.id.vn/',
+                        'meta_robots' => 'index,follow',
+                    ],
+                ],
+                'broken_links' => [
+                    [
+                        'url' => 'https://carodlibrary.id.vn/dead',
+                        'status_code' => 404,
+                        'reason' => 'HTTP 404',
+                        'depth' => 1,
+                    ],
+                ],
+                'technical_checks' => ['https' => true],
+            ], 200),
+        ]);
+
+        Sanctum::actingAs($user);
+
+        $contentJob = $this->postJson("/api/websites/{$website->id}/content-audit", [
+            'input_type' => 'url',
+            'target_url' => 'https://carodlibrary.id.vn/guide',
+        ])->assertStatus(202)->json('job_id');
+
+        $this->getJson("/api/jobs/{$contentJob}")
+            ->assertOk()
+            ->assertJsonPath('status', 'completed');
+
+        $this->assertDatabaseHas('crawled_pages', [
+            'website_id' => $website->id,
+            'url' => 'https://carodlibrary.id.vn/guide',
+            'title' => 'Python Nested Title',
+            'h1' => 'Main Heading H1',
+        ]);
+
+        $techJob = $this->postJson("/api/websites/{$website->id}/technical-audit", [
+            'max_pages' => 10,
+        ])->assertStatus(202)->json('job_id');
+
+        $this->getJson("/api/jobs/{$techJob}")
+            ->assertOk()
+            ->assertJsonPath('status', 'completed');
+
+        $this->assertDatabaseHas('broken_links', [
+            'website_id' => $website->id,
+            'target_url' => 'https://carodlibrary.id.vn/dead',
+            'http_status' => 404,
+            'issue_type' => 'HTTP 404',
+        ]);
+    }
 }

@@ -29,6 +29,8 @@ backend/storage/*.key
 backend/database/*.sqlite
 seo-engine/.venv/
 seo-engine/__pycache__/
+**/__pycache__/
+*.py[cod]
 seo-engine/.pytest_cache/
 seo-engine/.env
 
