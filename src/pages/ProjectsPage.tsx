@@ -37,15 +37,17 @@ export function ProjectsPage() {
     projects,
     activeProject,
     setActiveProjectId,
-    addProject,
-    updateProject,
-    deleteProject,
+    addProjectAsync,
+    updateProjectAsync,
+    deleteProjectAsync,
+    isLiveMode,
     addToast,
   } = useDemo();
 
   const [viewMode, setViewMode] = useState<"table" | "grid">("table");
   const [search, setSearch] = useState("");
   const [formOpen, setFormOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [editing, setEditing] = useState<SeoProject | null>(null);
   const [viewing, setViewing] = useState<SeoProject | null>(null);
   const [deleting, setDeleting] = useState<SeoProject | null>(null);
@@ -78,35 +80,57 @@ export function ProjectsPage() {
     setFormOpen(true);
   };
 
-  const onSubmit = (values: ProjectFormValues) => {
-    if (editing) {
-      updateProject(editing.id, {
-        name: values.name,
-        domain: values.domain,
-        description: values.description || "",
-      });
-      addToast("Đã cập nhật Project", `${values.domain} đã được lưu vào trạng thái Demo.`);
-    } else {
-      const created = addProject({
-        name: values.name,
-        domain: values.domain,
-        description: values.description || "",
-      });
-      addToast("Đã thêm Project mới", `${created.domain} đã được tạo và kích hoạt (Mock Data).`);
+  const onSubmit = async (values: ProjectFormValues) => {
+    setSaving(true);
+    try {
+      if (editing) {
+        await updateProjectAsync(editing.id, {
+          name: values.name,
+          domain: values.domain,
+          description: values.description || "",
+        });
+        addToast(
+          "Đã cập nhật Project",
+          isLiveMode ? `${values.domain} đã được lưu vào PostgreSQL.` : `${values.domain} đã được lưu vào trạng thái Demo.`
+        );
+      } else {
+        const created = await addProjectAsync({
+          name: values.name,
+          domain: values.domain,
+          description: values.description || "",
+        });
+        addToast(
+          "Đã thêm Project mới",
+          isLiveMode ? `${created.domain} đã lưu vào PostgreSQL.` : `${created.domain} đã được tạo và kích hoạt (Mock Data).`
+        );
+      }
+      setFormOpen(false);
+    } catch (err) {
+      addToast(
+        "Không thể lưu Project",
+        err instanceof Error ? err.message : "Vui lòng kiểm tra domain hợp lệ.",
+        "error"
+      );
+    } finally {
+      setSaving(false);
     }
-    setFormOpen(false);
   };
 
-  const handleConfirmDelete = () => {
+  const handleConfirmDelete = async () => {
     if (!deleting) return;
-    if (projects.length <= 1) {
+    if (!isLiveMode && projects.length <= 1) {
       addToast("Không thể xóa", "Phải giữ lại ít nhất 1 website mẫu trong phiên Demo.", "warning");
       setDeleting(null);
       return;
     }
-    deleteProject(deleting.id);
-    addToast("Đã xóa Project", `${deleting.domain} đã bị xóa khỏi phiên Demo.`, "info");
-    setDeleting(null);
+    try {
+      await deleteProjectAsync(deleting.id);
+      addToast("Đã xóa Project", `${deleting.domain} đã bị xóa.`, "info");
+    } catch (err) {
+      addToast("Lỗi xóa Project", err instanceof Error ? err.message : "Không thể xóa.", "error");
+    } finally {
+      setDeleting(null);
+    }
   };
 
   return (
@@ -404,9 +428,21 @@ export function ProjectsPage() {
       {/* Add / Edit Modal */}
       <Modal
         open={formOpen}
-        onClose={() => setFormOpen(false)}
-        title={editing ? "Chỉnh sửa Project (Mock)" : "Thêm Website Mới (Mock)"}
-        subtitle="Lưu vào Mock State trình duyệt — không xác minh DNS hay kết nối máy chủ thật."
+        onClose={() => !saving && setFormOpen(false)}
+        title={
+          editing
+            ? isLiveMode
+              ? "Chỉnh sửa Website"
+              : "Chỉnh sửa Project (Mock)"
+            : isLiveMode
+              ? "Thêm Website Mới"
+              : "Thêm Website Mới (Mock)"
+        }
+        subtitle={
+          isLiveMode
+            ? "Lưu trực tiếp vào PostgreSQL kèm kiểm tra chống SSRF."
+            : "Lưu vào Mock State trình duyệt — không xác minh DNS hay kết nối máy chủ thật."
+        }
       >
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
           <div>
@@ -452,16 +488,18 @@ export function ProjectsPage() {
           <div className="flex justify-end gap-2 pt-1">
             <button
               type="button"
+              disabled={saving}
               onClick={() => setFormOpen(false)}
-              className="rounded-md border border-slate-200 px-3.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300"
+              className="rounded-md border border-slate-200 px-3.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-60 dark:border-slate-700 dark:text-slate-300"
             >
               Hủy
             </button>
             <button
               type="submit"
-              className="rounded-md bg-indigo-600 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-indigo-700"
+              disabled={saving}
+              className="rounded-md bg-indigo-600 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-indigo-700 disabled:opacity-60"
             >
-              {editing ? "Lưu thay đổi" : "Tạo Project Demo"}
+              {saving ? "Đang lưu..." : editing ? "Lưu thay đổi" : isLiveMode ? "Tạo Project" : "Tạo Project Demo"}
             </button>
           </div>
         </form>

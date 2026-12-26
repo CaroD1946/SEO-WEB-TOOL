@@ -35,7 +35,7 @@ const TIME_RANGES: { key: TimeRange; label: string }[] = [
 ];
 
 export function OverviewPage() {
-  const { activeProject, rankings, overviewIssues, activities, theme } = useDemo();
+  const { activeProject, rankings, overviewIssues, activities, isLiveMode, theme } = useDemo();
   const [range, setRange] = useState<TimeRange>("30d");
   const [selectedIssue, setSelectedIssue] = useState<OverviewIssue | null>(null);
   const navigate = useNavigate();
@@ -261,7 +261,8 @@ export function OverviewPage() {
             </Badge>
           </div>
           <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-            {activeProject.name} • Kiểm tra gần nhất: {activeProject.lastAudit} (Dữ liệu mô phỏng)
+            {activeProject.name} • Kiểm tra gần nhất: {activeProject.lastAudit}{" "}
+            {isLiveMode ? "(Dữ liệu PostgreSQL)" : "(Dữ liệu mô phỏng)"}
           </p>
         </div>
 
@@ -283,7 +284,10 @@ export function OverviewPage() {
         </div>
       </div>
 
-      <DemoBanner message="Trang tổng quan hiển thị Mock Data cục bộ cho mục đích trình bày giao diện với người hướng dẫn — không kết nối Google Search Console hay PageSpeed API." />
+      <DemoBanner
+        message="Trang tổng quan hiển thị Mock Data cục bộ cho mục đích trình bày giao diện với người hướng dẫn — không kết nối Google Search Console hay PageSpeed API."
+        liveMessage="Trang tổng quan đang đọc KPI thật (SEO Score, Keywords, Indexed Pages, Crawled URLs, Jobs) từ Laravel API & PostgreSQL."
+      />
 
       {/* Unified Horizontal KPI Strip (Divided by hairlines, zero separate cards) */}
       <KpiStrip
@@ -291,15 +295,15 @@ export function OverviewPage() {
           {
             label: "Organic Clicks",
             value: activeProject.organicClicks.toLocaleString("vi-VN"),
-            trend: "+12.4% (Mock)",
-            trendTone: "positive",
+            trend: isLiveMode ? "Chờ đồng bộ GSC Analytics" : "+12.4% (Mock)",
+            trendTone: isLiveMode ? "neutral" : "positive",
             icon: MousePointerClick,
           },
           {
             label: "Impressions",
             value: activeProject.organicImpressions.toLocaleString("vi-VN"),
-            trend: "+8.7% (Mock)",
-            trendTone: "positive",
+            trend: isLiveMode ? "Chờ đồng bộ GSC Analytics" : "+8.7% (Mock)",
+            trendTone: isLiveMode ? "neutral" : "positive",
             icon: Eye,
           },
           {
@@ -342,7 +346,7 @@ export function OverviewPage() {
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                SEO Performance Trend (Mock Data)
+                {isLiveMode ? "SEO Performance Trend (Demo Series)" : "SEO Performance Trend (Mock Data)"}
               </h2>
               <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
                 Biến động Organic Clicks, Impressions và Average Position theo khoảng thời gian
@@ -377,7 +381,7 @@ export function OverviewPage() {
               <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
                 SEO Health Score
               </h2>
-              <Badge variant="demo">MOCK</Badge>
+              <Badge variant={isLiveMode ? "success" : "demo"}>{isLiveMode ? "LIVE" : "MOCK"}</Badge>
             </div>
             <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
               Tổng hợp kỹ thuật &amp; nội dung
@@ -529,7 +533,7 @@ export function OverviewPage() {
                 Recent Activities
               </h2>
               <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                Nhật ký hoạt động gần đây (Mock Log)
+                {isLiveMode ? "Nhật ký Jobs gần đây từ Laravel" : "Nhật ký hoạt động gần đây (Mock Log)"}
               </p>
             </div>
           </div>
@@ -570,10 +574,10 @@ export function OverviewPage() {
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-5 py-3.5 dark:border-slate-800">
           <div>
             <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-              Keyword Overview (Sample Tracked Keywords)
+              {isLiveMode ? "Keyword Overview (Tracked Keywords)" : "Keyword Overview (Sample Tracked Keywords)"}
             </h2>
             <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-              Danh sách từ khóa đang theo dõi (Mock Data)
+              {isLiveMode ? "Danh sách từ khóa đang theo dõi trong PostgreSQL" : "Danh sách từ khóa đang theo dõi (Mock Data)"}
             </p>
           </div>
           <button

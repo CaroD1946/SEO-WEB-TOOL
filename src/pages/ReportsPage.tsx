@@ -110,7 +110,10 @@ export function ReportsPage() {
         </div>
       </div>
 
-      <DemoBanner message="Trang báo cáo tổng hợp trực tiếp từ dữ liệu Mock trong phiên Demo hiện tại. Hỗ trợ xem trước, xuất CSV thực tế và In / Lưu PDF trực tiếp từ trình duyệt." />
+      <DemoBanner
+        message="Trang báo cáo tổng hợp trực tiếp từ dữ liệu Mock trong phiên Demo hiện tại. Hỗ trợ xem trước, xuất CSV thực tế và In / Lưu PDF trực tiếp từ trình duyệt."
+        liveMessage="Báo cáo được tổng hợp trực tiếp từ PostgreSQL (Overview, Technical SEO, Keywords, PageSpeed, Content Audit) và hỗ trợ xuất CSV / In PDF."
+      />
 
       {/* Flat Horizontal Tabs for 5 Report Types */}
       <div className="no-print flex overflow-x-auto border-b border-slate-200 dark:border-slate-800">

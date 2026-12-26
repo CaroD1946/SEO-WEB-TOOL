@@ -15,6 +15,8 @@ import {
 } from "lucide-react";
 import { useDemo } from "@/context/DemoContext";
 import { createMockKeywordEntry } from "@/mock/rankings";
+import { api } from "@/services/api";
+import { mapKeyword } from "@/services/mappers";
 import type { SearchIntent, TrackedKeyword } from "@/types/seo";
 import { Badge } from "@/components/ui/Badge";
 import { Modal } from "@/components/ui/Modal";
@@ -31,7 +33,16 @@ const addKwSchema = z.object({
 type AddKwValues = z.infer<typeof addKwSchema>;
 
 export function RankTrackerPage() {
-  const { activeProject, rankings, addKeyword, deleteKeyword, addToast, theme } = useDemo();
+  const {
+    activeProject,
+    rankings,
+    addKeyword,
+    addKeywordAsync,
+    deleteKeywordAsync,
+    isLiveMode,
+    addToast,
+    theme,
+  } = useDemo();
   const [search, setSearch] = useState("");
   const [intentFilter, setIntentFilter] = useState<string>("ALL");
   const [trendFilter, setTrendFilter] = useState<string>("ALL");
@@ -169,21 +180,49 @@ export function RankTrackerPage() {
     }
   };
 
-  const onAddSubmit = (values: AddKwValues) => {
-    const newKw = createMockKeywordEntry(
-      activeProject.id,
-      values.keyword,
-      values.country,
-      values.device
-    );
-    addKeyword(newKw);
-    setSelectedKw(newKw);
-    setAddOpen(false);
-    reset();
-    addToast(
-      "Đã thêm từ khóa (Mock)",
-      `"${newKw.keyword}" – vị trí giả lập #${newKw.position} (${newKw.device}, ${newKw.country})`
-    );
+  const onAddSubmit = async (values: AddKwValues) => {
+    if (!isLiveMode) {
+      const newKw = createMockKeywordEntry(
+        activeProject.id,
+        values.keyword,
+        values.country,
+        values.device
+      );
+      addKeyword(newKw);
+      setSelectedKw(newKw);
+      setAddOpen(false);
+      reset();
+      addToast(
+        "Đã thêm từ khóa (Mock)",
+        `"${newKw.keyword}" – vị trí giả lập #${newKw.position} (${newKw.device}, ${newKw.country})`
+      );
+      return;
+    }
+
+    try {
+      const created = await addKeywordAsync({
+        keyword: values.keyword,
+        country: values.country,
+        device: values.device,
+      });
+      setSelectedKw(created);
+      setAddOpen(false);
+      reset();
+      addToast("Đã thêm từ khóa vào PostgreSQL", `"${created.keyword}" (${created.device}, ${created.country})`);
+    } catch (err) {
+      addToast("Không thể thêm từ khóa", err instanceof Error ? err.message : "Lỗi API.", "error");
+    }
+  };
+
+  const handleSelectRow = async (kw: TrackedKeyword) => {
+    setSelectedKw(kw);
+    if (!isLiveMode) return;
+    try {
+      const res = await api.keywords.rankings(kw.id);
+      setSelectedKw(mapKeyword(res.keyword, res.rankings));
+    } catch {
+      // Keep current selection if history fetch fails
+    }
   };
 
   return (
@@ -207,11 +246,14 @@ export function RankTrackerPage() {
         </button>
       </div>
 
-      <DemoBanner message="Dữ liệu mô phỏng (Mock Data) – Thứ hạng hiển thị là dữ liệu giả lập minh họa giao diện, KHÔNG phải thứ hạng Google Search thực tế." />
+      <DemoBanner
+        message="Dữ liệu mô phỏng (Mock Data) – Thứ hạng hiển thị là dữ liệu giả lập minh họa giao diện, KHÔNG phải thứ hạng Google Search thực tế."
+        liveMessage="Đang quản lý danh sách từ khóa và lịch sử biến động lưu trong PostgreSQL."
+      />
 
       <KpiStrip
         items={[
-          { label: "Total Keywords", value: summary.total, trend: "Đang theo dõi (Mock)", trendTone: "neutral" },
+          { label: "Total Keywords", value: summary.total, trend: isLiveMode ? "Lưu trong PostgreSQL" : "Đang theo dõi (Mock)", trendTone: "neutral" },
           { label: "Average Position", value: `#${summary.avg}`, trend: "Vị trí trung bình", trendTone: "neutral" },
           { label: "Improved Keywords", value: summary.improved, trend: "Tăng hạng kỳ này", trendTone: "positive" },
           { label: "Declined Keywords", value: summary.declined, trend: "Giảm hạng kỳ này", trendTone: "negative" },
@@ -349,7 +391,7 @@ export function RankTrackerPage() {
                   return (
                     <tr
                       key={kw.id}
-                      onClick={() => setSelectedKw(kw)}
+                      onClick={() => void handleSelectRow(kw)}
                       className={`cursor-pointer transition-colors hover:bg-slate-50/90 dark:hover:bg-slate-800/50 ${
                         isSelected ? "bg-indigo-50/50 dark:bg-indigo-950/30" : ""
                       }`}
@@ -417,9 +459,17 @@ export function RankTrackerPage() {
                           </button>
                           <button
                             type="button"
-                            onClick={() => {
-                              deleteKeyword(kw.id);
-                              addToast("Đã xóa từ khóa", `"${kw.keyword}" đã được xóa khỏi danh sách Demo.`, "info");
+                            onClick={async () => {
+                              try {
+                                await deleteKeywordAsync(kw.id);
+                                addToast(
+                                  "Đã xóa từ khóa",
+                                  `"${kw.keyword}" đã được xóa khỏi danh sách.`,
+                                  "info"
+                                );
+                              } catch (err) {
+                                addToast("Lỗi xóa từ khóa", err instanceof Error ? err.message : "Không thể xóa.", "error");
+                              }
                             }}
                             className="rounded p-1.5 text-slate-500 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/40"
                             title="Delete Keyword"

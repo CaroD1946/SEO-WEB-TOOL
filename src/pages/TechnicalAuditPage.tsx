@@ -2,6 +2,8 @@ import { useMemo, useState } from "react";
 import type { EChartsOption } from "echarts";
 import { Play, Loader2, Search, Eye, ShieldAlert } from "lucide-react";
 import { useDemo } from "@/context/DemoContext";
+import { api } from "@/services/api";
+import { pollAuditJob } from "@/hooks/useJobPolling";
 import type { TechnicalCheckGroup, TechnicalIssueItem } from "@/types/seo";
 import { Badge } from "@/components/ui/Badge";
 import { Modal } from "@/components/ui/Modal";
@@ -23,7 +25,15 @@ const CHECK_GROUPS: TechnicalCheckGroup[] = [
 ];
 
 export function TechnicalAuditPage() {
-  const { activeProject, technicalIssues, addTechnicalIssues, addToast, theme } = useDemo();
+  const {
+    activeProject,
+    technicalIssues,
+    addTechnicalIssues,
+    refreshLiveProjectData,
+    isLiveMode,
+    addToast,
+    theme,
+  } = useDemo();
 
   const [groupFilter, setGroupFilter] = useState<string>("ALL");
   const [severityFilter, setSeverityFilter] = useState<string>("ALL");
@@ -95,36 +105,68 @@ export function TechnicalAuditPage() {
     };
   }, [projectIssues, isDark]);
 
-  const handleStartAudit = () => {
+  const handleStartAudit = async () => {
     if (auditing) return;
+
+    if (!isLiveMode) {
+      setAuditing(true);
+      setProgress(15);
+
+      const step1 = setTimeout(() => setProgress(52), 400);
+      const step2 = setTimeout(() => setProgress(86), 850);
+      const step3 = setTimeout(() => {
+        clearTimeout(step1);
+        clearTimeout(step2);
+        const newIssue: TechnicalIssueItem = {
+          id: `tech-${Date.now()}`,
+          projectId: activeProject.id,
+          url: `https://${activeProject.domain}/blog/bai-viet-moi-kiem-tra`,
+          checkGroup: "Missing Meta Description",
+          httpStatus: 200,
+          severity: "warning",
+          title: "Phát hiện mới (Mock): Thiếu thẻ Meta Description sau lần quét mô phỏng",
+          detail: "Kết quả mô phỏng từ nút Start Audit trên giao diện Frontend.",
+          howToFix: "Bổ sung Meta Description từ 130–155 ký tự cho trang đích.",
+        };
+        addTechnicalIssues([newIssue]);
+        setProgress(100);
+        setAuditing(false);
+        addToast(
+          "Hoàn tất Technical Audit (Mock)",
+          `Đã quét mô phỏng ${activeProject.crawledUrls} URLs trên ${activeProject.domain}.`
+        );
+      }, 1300);
+      void step3;
+      return;
+    }
+
+    if (activeProject.id === "0") {
+      addToast("Chưa có Website", "Hãy tạo Website trước khi quét Technical Audit.", "warning");
+      return;
+    }
+
     setAuditing(true);
     setProgress(15);
-
-    const step1 = setTimeout(() => setProgress(52), 400);
-    const step2 = setTimeout(() => setProgress(86), 850);
-    const step3 = setTimeout(() => {
-      clearTimeout(step1);
-      clearTimeout(step2);
-      const newIssue: TechnicalIssueItem = {
-        id: `tech-${Date.now()}`,
-        projectId: activeProject.id,
-        url: `https://${activeProject.domain}/blog/bai-viet-moi-kiem-tra`,
-        checkGroup: "Missing Meta Description",
-        httpStatus: 200,
-        severity: "warning",
-        title: "Phát hiện mới (Mock): Thiếu thẻ Meta Description sau lần quét mô phỏng",
-        detail: "Kết quả mô phỏng từ nút Start Audit trên giao diện Frontend.",
-        howToFix: "Bổ sung Meta Description từ 130–155 ký tự cho trang đích.",
-      };
-      addTechnicalIssues([newIssue]);
+    try {
+      const dispatch = await api.technicalAudit.start(activeProject.id, { max_pages: 25 });
+      await pollAuditJob(dispatch.job_id, {
+        onProgress: (job) => setProgress(Math.max(15, job.progress_pct)),
+      });
+      await refreshLiveProjectData(activeProject.id);
       setProgress(100);
-      setAuditing(false);
       addToast(
-        "Hoàn tất Technical Audit (Mock)",
-        `Đã quét mô phỏng ${activeProject.crawledUrls} URLs trên ${activeProject.domain}.`
+        "Hoàn tất Python Crawler Audit",
+        `Đã thu thập và lưu kết quả Technical SEO cho ${activeProject.domain}.`
       );
-    }, 1300);
-    void step3;
+    } catch (err) {
+      addToast(
+        "Lỗi Technical Audit",
+        err instanceof Error ? err.message : "Không thể chạy Crawler Python.",
+        "error"
+      );
+    } finally {
+      setAuditing(false);
+    }
   };
 
   return (

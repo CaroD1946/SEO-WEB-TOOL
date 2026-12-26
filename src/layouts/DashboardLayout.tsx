@@ -26,9 +26,13 @@ import {
   User,
   Globe,
   Check,
+  Radio,
+  LogIn,
+  LogOut,
 } from "lucide-react";
 import { useDemo } from "@/context/DemoContext";
 import { ToastContainer } from "@/components/ui/ToastContainer";
+import { AuthModal } from "@/components/auth/AuthModal";
 import { cn } from "@/utils/cn";
 
 export const NAV_GROUPS = [
@@ -75,6 +79,10 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
     settings,
     resetDemoData,
     addToast,
+    isLiveMode,
+    authUser,
+    setAuthModalOpen,
+    logoutLive,
   } = useDemo();
 
   const [collapsed, setCollapsed] = useState(settings.sidebarCompactDefault);
@@ -158,7 +166,7 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
                   SEO Intelligence
                 </p>
                 <p className="truncate text-[10px] font-medium text-slate-400">
-                  Workspace Demo
+                  {isLiveMode ? "Workspace Live API" : "Workspace Demo"}
                 </p>
               </div>
             )}
@@ -277,7 +285,7 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
               {projectMenuOpen && (
                 <div className="absolute left-0 z-50 mt-1.5 w-72 overflow-hidden rounded-md border border-slate-200 bg-white shadow-lg dark:border-slate-700 dark:bg-slate-900">
                   <div className="border-b border-slate-100 px-3 py-2 text-[10px] font-semibold tracking-wider text-slate-400 uppercase dark:border-slate-800">
-                    Website mẫu ({projects.length})
+                    {isLiveMode ? `Website PostgreSQL (${projects.length})` : `Website mẫu (${projects.length})`}
                   </div>
                   <div className="max-h-64 divide-y divide-slate-100 overflow-y-auto dark:divide-slate-800">
                     {projects.map((p) => (
@@ -287,7 +295,11 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
                         onClick={() => {
                           setActiveProjectId(p.id);
                           setProjectMenuOpen(false);
-                          addToast("Đã chuyển dự án", `Đang xem dữ liệu mẫu cho ${p.domain}`, "info");
+                          addToast(
+                            "Đã chuyển dự án",
+                            isLiveMode ? `Đang tải dữ liệu thật cho ${p.domain}` : `Đang xem dữ liệu mẫu cho ${p.domain}`,
+                            "info"
+                          );
                         }}
                         className={cn(
                           "flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs transition-colors",
@@ -326,14 +338,28 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
           </div>
 
           <div className="flex items-center gap-2">
-            {/* DEMO Badge */}
-            <div
-              className="hidden shrink-0 items-center gap-1.5 rounded border border-indigo-200 bg-indigo-50/70 px-2.5 py-1 text-[11px] font-semibold tracking-wide whitespace-nowrap text-indigo-700 lg:inline-flex dark:border-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300"
-              title="Ứng dụng sử dụng Mock Data cục bộ, không gọi Google API thật"
-            >
-              <FlaskConical className="h-3 w-3 shrink-0" />
-              <span>DEMO MODE – MOCK DATA</span>
-            </div>
+            {/* Mode Badge */}
+            {isLiveMode ? (
+              <button
+                type="button"
+                onClick={() => void logoutLive()}
+                className="hidden shrink-0 items-center gap-1.5 rounded border border-emerald-200 bg-emerald-50/80 px-2.5 py-1 text-[11px] font-semibold tracking-wide whitespace-nowrap text-emerald-700 hover:bg-emerald-100 lg:inline-flex dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300"
+                title="Đang kết nối Backend Laravel thật. Nhấn để ngắt kết nối."
+              >
+                <Radio className="h-3 w-3 shrink-0" />
+                <span>LIVE API – CONNECTED</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setAuthModalOpen(true)}
+                className="hidden shrink-0 items-center gap-1.5 rounded border border-indigo-200 bg-indigo-50/70 px-2.5 py-1 text-[11px] font-semibold tracking-wide whitespace-nowrap text-indigo-700 hover:bg-indigo-100 lg:inline-flex dark:border-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300"
+                title="Đang chạy Mock Data. Nhấn để đăng nhập kết nối Laravel Backend."
+              >
+                <FlaskConical className="h-3 w-3 shrink-0" />
+                <span>DEMO MODE – MOCK DATA</span>
+              </button>
+            )}
 
             {/* Global Search */}
             <div className="relative hidden xl:block" ref={searchRef}>
@@ -489,57 +515,95 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
                 className="flex items-center gap-2 rounded-md border border-slate-200 py-1 pr-2 pl-1.5 transition-colors hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800"
               >
                 <div className="flex h-6 w-6 items-center justify-center rounded bg-indigo-600 text-[11px] font-semibold text-white">
-                  MT
+                  {(authUser?.name || settings.profileName).slice(0, 2).toUpperCase()}
                 </div>
                 <span className="hidden max-w-[110px] truncate text-xs font-medium text-slate-800 sm:inline dark:text-slate-100">
-                  {settings.profileName.split("(")[0].trim()}
+                  {authUser ? authUser.name : settings.profileName.split("(")[0].trim()}
                 </span>
                 <ChevronDown className="h-3.5 w-3.5 text-slate-400" />
               </button>
 
               {userMenuOpen && (
-                <div className="absolute right-0 z-50 mt-1.5 w-56 overflow-hidden rounded-md border border-slate-200 bg-white p-1 shadow-lg dark:border-slate-700 dark:bg-slate-900">
+                <div className="absolute right-0 z-50 mt-1.5 w-60 overflow-hidden rounded-md border border-slate-200 bg-white p-1 shadow-lg dark:border-slate-700 dark:bg-slate-900">
                   <div className="border-b border-slate-100 px-2.5 py-2 dark:border-slate-800">
                     <p className="truncate text-xs font-semibold text-slate-900 dark:text-slate-100">
-                      {settings.profileName}
+                      {authUser ? authUser.name : settings.profileName}
                     </p>
                     <p className="truncate text-[11px] text-slate-500 dark:text-slate-400">
-                      {settings.profileEmail}
+                      {authUser ? authUser.email : settings.profileEmail}
                     </p>
                   </div>
+                  {isLiveMode ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setUserMenuOpen(false);
+                        void logoutLive();
+                      }}
+                      className="mt-1 flex w-full items-center gap-2 rounded px-2.5 py-1.5 text-left text-xs font-medium text-amber-700 hover:bg-amber-50 dark:text-amber-300 dark:hover:bg-amber-950/40"
+                    >
+                      <LogOut className="h-3.5 w-3.5" />
+                      Ngắt Live API (Về Demo Mode)
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setUserMenuOpen(false);
+                        setAuthModalOpen(true);
+                      }}
+                      className="mt-1 flex w-full items-center gap-2 rounded px-2.5 py-1.5 text-left text-xs font-medium text-indigo-600 hover:bg-indigo-50 dark:text-indigo-400 dark:hover:bg-indigo-950/40"
+                    >
+                      <LogIn className="h-3.5 w-3.5" />
+                      Đăng nhập Live Backend API
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => {
                       setUserMenuOpen(false);
                       navigate("/settings");
                     }}
-                    className="mt-1 flex w-full items-center gap-2 rounded px-2.5 py-1.5 text-left text-xs font-medium text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
+                    className="flex w-full items-center gap-2 rounded px-2.5 py-1.5 text-left text-xs font-medium text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
                   >
                     <User className="h-3.5 w-3.5 text-slate-400" />
-                    Hồ sơ &amp; Cài đặt Demo
+                    Hồ sơ &amp; Cài đặt
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setUserMenuOpen(false);
-                      resetDemoData();
-                    }}
-                    className="flex w-full items-center gap-2 rounded px-2.5 py-1.5 text-left text-xs font-medium text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/40"
-                  >
-                    <RotateCcw className="h-3.5 w-3.5" />
-                    Reset Demo Data
-                  </button>
+                  {!isLiveMode && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setUserMenuOpen(false);
+                        resetDemoData();
+                      }}
+                      className="flex w-full items-center gap-2 rounded px-2.5 py-1.5 text-left text-xs font-medium text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/40"
+                    >
+                      <RotateCcw className="h-3.5 w-3.5" />
+                      Reset Demo Data
+                    </button>
+                  )}
                 </div>
               )}
             </div>
           </div>
         </header>
 
-        {/* Mobile / Tablet Demo Strip */}
-        <div className="no-print flex items-center justify-center gap-1.5 border-b border-indigo-200 bg-indigo-50/80 px-3 py-1 text-[11px] font-medium text-indigo-800 lg:hidden dark:border-indigo-900 dark:bg-indigo-950/50 dark:text-indigo-200">
-          <FlaskConical className="h-3 w-3" />
-          <span>DEMO MODE – MOCK DATA (Không kết nối API thật)</span>
-        </div>
+        {/* Mobile / Tablet Mode Strip */}
+        {isLiveMode ? (
+          <div className="no-print flex items-center justify-center gap-1.5 border-b border-emerald-200 bg-emerald-50/80 px-3 py-1 text-[11px] font-medium text-emerald-800 lg:hidden dark:border-emerald-900 dark:bg-emerald-950/50 dark:text-emerald-200">
+            <Radio className="h-3 w-3" />
+            <span>LIVE API MODE – Kết nối Backend thật</span>
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={() => setAuthModalOpen(true)}
+            className="no-print flex items-center justify-center gap-1.5 border-b border-indigo-200 bg-indigo-50/80 px-3 py-1 text-[11px] font-medium text-indigo-800 lg:hidden dark:border-indigo-900 dark:bg-indigo-950/50 dark:text-indigo-200"
+          >
+            <FlaskConical className="h-3 w-3" />
+            <span>DEMO MODE – Nhấn để kết nối Live API</span>
+          </button>
+        )}
 
         <main className="mx-auto w-full max-w-[1440px] flex-1 p-5 lg:p-7">
           {children}
@@ -547,6 +611,7 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
       </div>
 
       <ToastContainer />
+      <AuthModal />
     </div>
   );
 }

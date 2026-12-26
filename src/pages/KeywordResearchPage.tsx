@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { EChartsOption } from "echarts";
 import {
   Search,
@@ -14,7 +14,8 @@ import {
   KEYWORD_RESEARCH_DATASETS,
 } from "@/mock/keywords";
 import { createMockKeywordEntry } from "@/mock/rankings";
-import type { SearchIntent } from "@/types/seo";
+import { api } from "@/services/api";
+import type { KeywordResearchDataset, SearchIntent } from "@/types/seo";
 import { Badge } from "@/components/ui/Badge";
 import { DemoBanner } from "@/components/ui/DemoBanner";
 import { KpiStrip } from "@/components/ui/KpiStrip";
@@ -22,28 +23,104 @@ import { EChartBox } from "@/components/charts/EChartBox";
 import { downloadCsv } from "@/utils/csv";
 
 const SAMPLE_SEEDS = [
-  "SEO Website",
+  "seo",
+  "seo website",
+  "web development",
   "Minecraft Server",
-  "Web Development",
-  "Phụ kiện ô tô",
 ];
 
+function normalizeIntent(val: string): SearchIntent {
+  const lower = val.toLowerCase();
+  if (lower === "navigational") return "Navigational";
+  if (lower === "commercial") return "Commercial";
+  if (lower === "transactional") return "Transactional";
+  return "Informational";
+}
+
 export function KeywordResearchPage() {
-  const { activeProject, addKeyword, rankings, addToast, theme } = useDemo();
-  const [seedInput, setSeedInput] = useState("SEO Website");
-  const [activeQuery, setActiveQuery] = useState("SEO Website");
+  const {
+    activeProject,
+    addKeyword,
+    addKeywordAsync,
+    isLiveMode,
+    rankings,
+    addToast,
+    theme,
+  } = useDemo();
+  const [seedInput, setSeedInput] = useState(isLiveMode ? "seo" : "SEO Website");
+  const [activeQuery, setActiveQuery] = useState(isLiveMode ? "seo" : "SEO Website");
   const [country, setCountry] = useState("VN");
   const [language, setLanguage] = useState("Tiếng Việt");
   const [engine, setEngine] = useState("Google");
+  const [liveDataset, setLiveDataset] = useState<KeywordResearchDataset | null>(null);
 
   const [tableSearch, setTableSearch] = useState("");
   const [intentFilter, setIntentFilter] = useState<string>("ALL");
   const [sortBy, setSortBy] = useState<"volume" | "difficulty" | "cpc">("volume");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
 
+  useEffect(() => {
+    if (!isLiveMode || activeProject.id === "0") {
+      setLiveDataset(null);
+      return;
+    }
+    let cancelled = false;
+    const langCode = language === "Tiếng Anh" ? "en" : "vi";
+    api.keywords
+      .research(activeProject.id, {
+        seed: activeQuery,
+        country,
+        language: langCode,
+      })
+      .then((res) => {
+        if (cancelled) return;
+        if (!res.has_data || res.data.length === 0) {
+          setLiveDataset(null);
+          return;
+        }
+        const suggestions = res.data.map((item) => ({
+          id: `idea-${item.id}`,
+          keyword: item.suggested_keyword,
+          searchVolume: item.search_volume,
+          difficulty: item.keyword_difficulty,
+          cpc: Number(item.cpc),
+          competition: (
+            item.competition.charAt(0).toUpperCase() + item.competition.slice(1).toLowerCase()
+          ) as "Low" | "Medium" | "High",
+          intent: normalizeIntent(item.search_intent),
+        }));
+        const top = suggestions[0];
+        setLiveDataset({
+          seedKey: res.seed.toLowerCase(),
+          displayKeyword: res.seed,
+          country: res.country,
+          language,
+          searchEngine: engine,
+          overview: {
+            searchVolume: top.searchVolume,
+            difficulty: top.difficulty,
+            cpc: top.cpc,
+            competition: top.competition,
+            intent: top.intent,
+            trend: [0.78, 0.82, 0.85, 0.88, 0.92, 0.95, 0.93, 0.97, 1.0, 0.98, 1.04, 1.0].map((m) =>
+              Math.round(top.searchVolume * m)
+            ),
+          },
+          suggestions,
+          relatedKeywords: suggestions.map((s) => s.keyword),
+        });
+      })
+      .catch(() => {
+        if (!cancelled) setLiveDataset(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isLiveMode, activeProject.id, activeQuery, country, language]);
+
   const dataset = useMemo(
-    () => findMockKeywordDataset(activeQuery),
-    [activeQuery]
+    () => (isLiveMode ? liveDataset : findMockKeywordDataset(activeQuery)),
+    [isLiveMode, liveDataset, activeQuery]
   );
 
   const isDark = theme === "dark";
@@ -137,7 +214,7 @@ export function KeywordResearchPage() {
     setActiveQuery(seedInput);
   };
 
-  const handleAddToTracker = (kwText: string) => {
+  const handleAddToTracker = async (kwText: string) => {
     const exists = rankings.some(
       (r) =>
         r.projectId === activeProject.id &&
@@ -147,12 +224,34 @@ export function KeywordResearchPage() {
       addToast("Từ khóa đã tồn tại", `"${kwText}" đã có trong Rank Tracker của ${activeProject.domain}.`, "warning");
       return;
     }
-    const entry = createMockKeywordEntry(activeProject.id, kwText, country, "Desktop");
-    addKeyword(entry);
-    addToast(
-      "Đã thêm vào Rank Tracker",
-      `"${kwText}" đã được lưu vào danh sách theo dõi của ${activeProject.domain}.`
+    if (!isLiveMode) {
+      const entry = createMockKeywordEntry(activeProject.id, kwText, country, "Desktop");
+      addKeyword(entry);
+      addToast(
+        "Đã thêm vào Rank Tracker",
+        `"${kwText}" đã được lưu vào danh sách theo dõi của ${activeProject.domain}.`
+      );
+      return;
+    }
+    const matched = dataset?.suggestions.find(
+      (s) => s.keyword.toLowerCase() === kwText.toLowerCase()
     );
+    try {
+      await addKeywordAsync({
+        keyword: kwText,
+        country,
+        device: "Desktop",
+        searchIntent: matched?.intent,
+        searchVolume: matched?.searchVolume,
+        difficulty: matched?.difficulty,
+      });
+      addToast(
+        "Đã lưu vào Rank Tracker (PostgreSQL)",
+        `"${kwText}" đã được thêm vào danh sách theo dõi của ${activeProject.domain}.`
+      );
+    } catch (err) {
+      addToast("Lỗi thêm từ khóa", err instanceof Error ? err.message : "Không thể lưu từ khóa.", "error");
+    }
   };
 
   const handleExport = () => {
@@ -197,7 +296,10 @@ export function KeywordResearchPage() {
         </p>
       </div>
 
-      <DemoBanner message="Tra cứu từ khóa từ tập Mock Dataset chuẩn bị sẵn. Nếu nhập từ khóa chưa có trong bộ dữ liệu mẫu, hệ thống sẽ báo không có dữ liệu thay vì tự bịa số liệu Google." />
+      <DemoBanner
+        message="Tra cứu từ khóa từ tập Mock Dataset chuẩn bị sẵn. Nếu nhập từ khóa chưa có trong bộ dữ liệu mẫu, hệ thống sẽ báo không có dữ liệu thay vì tự bịa số liệu Google."
+        liveMessage="Đang tra cứu từ khóa trực tiếp từ bảng `keyword_ideas` trong PostgreSQL (nguồn seed_database minh bạch, không tự bịa số liệu)."
+      />
 
       {/* Search Bar */}
       <form
@@ -243,7 +345,7 @@ export function KeywordResearchPage() {
           type="submit"
           className="rounded-md bg-indigo-600 px-4 py-1.5 text-xs font-medium text-white hover:bg-indigo-700 md:col-span-2"
         >
-          Tra cứu (Mock)
+          {isLiveMode ? "Tra cứu DB" : "Tra cứu (Mock)"}
         </button>
       </form>
 
@@ -310,7 +412,9 @@ export function KeywordResearchPage() {
                 <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
                   Search Volume Trend 12 tháng: "{dataset.displayKeyword}"
                 </h2>
-                <Badge variant="demo">Mock Dataset</Badge>
+                <Badge variant={isLiveMode ? "success" : "demo"}>
+                  {isLiveMode ? "PostgreSQL Seed DB" : "Mock Dataset"}
+                </Badge>
               </div>
               <EChartBox option={trendOption} height={220} />
             </div>

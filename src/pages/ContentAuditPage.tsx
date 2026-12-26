@@ -8,10 +8,13 @@ import {
   RotateCcw,
   Copy,
   Eye,
+  Loader2,
 } from "lucide-react";
 import { useDemo } from "@/context/DemoContext";
 import { CONTENT_AUDIT_PRESETS } from "@/mock/content-audit";
 import { analyzeSeoContent } from "@/utils/contentAnalyzer";
+import { api, type ApiCrawledPage } from "@/services/api";
+import { pollAuditJob } from "@/hooks/useJobPolling";
 import type { ContentCheckItem } from "@/types/seo";
 import { Badge } from "@/components/ui/Badge";
 import { Modal } from "@/components/ui/Modal";
@@ -20,20 +23,24 @@ import { EChartBox } from "@/components/charts/EChartBox";
 import { cn } from "@/utils/cn";
 
 export function ContentAuditPage() {
-  const { activeProject, addToast, theme } = useDemo();
+  const { activeProject, isLiveMode, addToast, theme } = useDemo();
 
   const initialPreset =
     CONTENT_AUDIT_PRESETS.find((p) => p.projectId === activeProject.id) ||
     CONTENT_AUDIT_PRESETS[0];
 
   const [inputTab, setInputTab] = useState<"url" | "html" | "text">("html");
-  const [urlInput, setUrlInput] = useState(initialPreset.url);
+  const [urlInput, setUrlInput] = useState(() =>
+    isLiveMode && activeProject.id !== "0" ? `https://${activeProject.domain}` : initialPreset.url
+  );
   const [htmlInput, setHtmlInput] = useState(initialPreset.html);
   const [textInput, setTextInput] = useState(
     `Hướng Dẫn Tối Ưu SEO On-Page Cho Website Doanh Nghiệp\nTìm hiểu cách tối ưu Title, Meta Description, Heading và mật độ từ khóa chuẩn SEO.\nViệc tối ưu SEO On-Page giúp công cụ tìm kiếm hiểu đúng chủ đề trang web. Hãy đảm bảo mỗi trang chỉ có 1 thẻ H1 duy nhất, độ dài bài viết đủ sâu và các thẻ H2 chia bố cục mạch lạc.`
   );
   const [targetKeyword, setTargetKeyword] = useState(initialPreset.targetKeyword);
   const [analyzedKey, setAnalyzedKey] = useState(0);
+  const [analyzingLive, setAnalyzingLive] = useState(false);
+  const [liveReport, setLiveReport] = useState<ApiCrawledPage | null>(null);
   const [detailCheck, setDetailCheck] = useState<ContentCheckItem | null>(null);
 
   const result = useMemo(() => {
@@ -97,7 +104,61 @@ export function ContentAuditPage() {
     [result.totalScore, isDark]
   );
 
+  const handleLiveContentAudit = async () => {
+    if (!isLiveMode || activeProject.id === "0") {
+      setAnalyzedKey((k) => k + 1);
+      addToast("Đã phân tích nội dung", `Tổng điểm SEO đạt ${result.totalScore}/100.`);
+      return;
+    }
+
+    setAnalyzingLive(true);
+    try {
+      const payload =
+        inputTab === "url"
+          ? {
+              input_type: "url" as const,
+              target_url: urlInput.trim().startsWith("http")
+                ? urlInput.trim()
+                : `https://${urlInput.trim()}`,
+              target_keyword: targetKeyword.trim() || undefined,
+            }
+          : inputTab === "html"
+            ? {
+                input_type: "html" as const,
+                html_content: htmlInput,
+                target_keyword: targetKeyword.trim() || undefined,
+              }
+            : {
+                input_type: "text" as const,
+                raw_text: textInput,
+                target_keyword: targetKeyword.trim() || undefined,
+              };
+
+      const dispatch = await api.contentAudit.analyze(activeProject.id, payload);
+      await pollAuditJob(dispatch.job_id);
+      const listRes = await api.contentAudit.list(activeProject.id);
+      setLiveReport(listRes.latest);
+      setAnalyzedKey((k) => k + 1);
+      addToast(
+        "Hoàn tất Python Content Audit",
+        `SEO Score từ Python Engine: ${listRes.latest?.seo_score ?? "-"}/100 (${listRes.latest?.word_count ?? 0} từ).`
+      );
+    } catch (err) {
+      addToast(
+        "Lỗi Content Audit",
+        err instanceof Error ? err.message : "Không thể chạy Python Content Audit.",
+        "error"
+      );
+    } finally {
+      setAnalyzingLive(false);
+    }
+  };
+
   const handleLoadUrlPreset = () => {
+    if (isLiveMode) {
+      void handleLiveContentAudit();
+      return;
+    }
     const found = CONTENT_AUDIT_PRESETS.find(
       (p) =>
         p.url.toLowerCase() === urlInput.trim().toLowerCase() ||
@@ -150,7 +211,28 @@ export function ContentAuditPage() {
         </button>
       </div>
 
-      <DemoBanner message="Phân tích HTML và văn bản được tính toán trực tiếp bằng JavaScript trên Frontend (DOMParser & bộ quy tắc chấm điểm SEO). KHÔNG sử dụng AI API." />
+      <DemoBanner
+        message="Phân tích HTML và văn bản được tính toán trực tiếp bằng JavaScript trên Frontend (DOMParser & bộ quy tắc chấm điểm SEO). KHÔNG sử dụng AI API."
+        liveMessage="Đang kết nối Python SEO Engine (`onpage_analyzer.py`) qua Redis Queue để phân tích URL/HTML/Text thật và lưu vào PostgreSQL."
+      />
+
+      {isLiveMode && liveReport && (
+        <div className="rounded-md border border-emerald-200 bg-emerald-50/50 p-4 text-xs dark:border-emerald-900 dark:bg-emerald-950/30">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <strong className="text-emerald-800 dark:text-emerald-300">
+              Kết quả mới nhất từ Python SEO Engine ({liveReport.url})
+            </strong>
+            <Badge variant={Number(liveReport.seo_score) >= 80 ? "success" : "warning"}>
+              Python SEO Score: {liveReport.seo_score ?? "-"}/100
+            </Badge>
+          </div>
+          <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-3 text-slate-700 dark:text-slate-300">
+            <div><span className="text-slate-500">Title:</span> {liveReport.title || "—"}</div>
+            <div><span className="text-slate-500">Word count:</span> {liveReport.word_count} từ</div>
+            <div><span className="text-slate-500">Issues:</span> {liveReport.issues_count}</div>
+          </div>
+        </div>
+      )}
 
       {/* Unified Split Input + Score Workspace */}
       <section className="grid grid-cols-1 divide-y divide-slate-200 rounded-md border border-slate-200 bg-white xl:grid-cols-12 xl:divide-x xl:divide-y-0 dark:divide-slate-800 dark:border-slate-800 dark:bg-slate-900">
@@ -190,10 +272,12 @@ export function ContentAuditPage() {
                   />
                   <button
                     type="button"
+                    disabled={analyzingLive}
                     onClick={handleLoadUrlPreset}
-                    className="inline-flex items-center gap-1.5 rounded-md bg-indigo-600 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-indigo-700"
+                    className="inline-flex items-center gap-1.5 rounded-md bg-indigo-600 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-indigo-700 disabled:opacity-60"
                   >
-                    <Play className="h-3.5 w-3.5" /> Analyze
+                    {analyzingLive ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Play className="h-3.5 w-3.5" />}
+                    {analyzingLive ? "Đang phân tích..." : "Analyze"}
                   </button>
                 </div>
                 <div className="flex flex-wrap gap-1.5">
@@ -244,13 +328,12 @@ export function ContentAuditPage() {
             <div className="flex justify-end">
               <button
                 type="button"
-                onClick={() => {
-                  setAnalyzedKey((k) => k + 1);
-                  addToast("Đã phân tích nội dung", `Tổng điểm SEO đạt ${result.totalScore}/100.`);
-                }}
-                className="inline-flex items-center gap-1.5 rounded-md bg-indigo-600 px-4 py-1.5 text-xs font-medium text-white hover:bg-indigo-700"
+                disabled={analyzingLive}
+                onClick={() => void handleLiveContentAudit()}
+                className="inline-flex items-center gap-1.5 rounded-md bg-indigo-600 px-4 py-1.5 text-xs font-medium text-white hover:bg-indigo-700 disabled:opacity-60"
               >
-                <Play className="h-3.5 w-3.5" /> Analyze Content
+                {analyzingLive ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Play className="h-3.5 w-3.5" />}
+                {analyzingLive ? "Đang phân tích..." : "Analyze Content"}
               </button>
             </div>
           </div>

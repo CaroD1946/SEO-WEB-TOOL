@@ -3,19 +3,37 @@ import type { EChartsOption } from "echarts";
 import { Smartphone, Monitor, Play, Loader2, Zap, ChevronDown, ChevronUp } from "lucide-react";
 import { useDemo } from "@/context/DemoContext";
 import { INITIAL_PAGESPEED_DATA } from "@/mock/pagespeed";
+import { api } from "@/services/api";
+import { emptyPageSpeedDevice } from "@/services/mappers";
+import { pollAuditJob } from "@/hooks/useJobPolling";
 import { Badge } from "@/components/ui/Badge";
 import { DemoBanner } from "@/components/ui/DemoBanner";
 import { EChartBox } from "@/components/charts/EChartBox";
 import { cn } from "@/utils/cn";
 
 export function PageSpeedPage() {
-  const { activeProject, pagespeedMap, updatePageSpeedDevice, addToast, theme } = useDemo();
+  const {
+    activeProject,
+    pagespeedMap,
+    updatePageSpeedDevice,
+    refreshLiveProjectData,
+    isLiveMode,
+    addToast,
+    theme,
+  } = useDemo();
   const [device, setDevice] = useState<"mobile" | "desktop">("mobile");
   const [running, setRunning] = useState(false);
+  const [jobProgress, setJobProgress] = useState<number>(0);
   const [expandedOpp, setExpandedOpp] = useState<string | null>(null);
 
-  const projectData =
-    pagespeedMap[activeProject.id] || INITIAL_PAGESPEED_DATA["proj-zkar"];
+  const projectData = isLiveMode
+    ? pagespeedMap[activeProject.id] || {
+        projectId: activeProject.id,
+        sampleUrl: `https://${activeProject.domain}/`,
+        mobile: emptyPageSpeedDevice(),
+        desktop: emptyPageSpeedDevice(),
+      }
+    : pagespeedMap[activeProject.id] || INITIAL_PAGESPEED_DATA["proj-zkar"];
   const report = projectData[device];
   const isDark = theme === "dark";
 
@@ -93,30 +111,64 @@ export function PageSpeedPage() {
     [report.history, isDark]
   );
 
-  const handleRunAnalysis = () => {
+  const handleRunAnalysis = async () => {
+    if (!isLiveMode) {
+      setRunning(true);
+      setTimeout(() => {
+        updatePageSpeedDevice(activeProject.id, device, (prev) => {
+          const delta = prev.scorePerformance < 96 ? 2 : -1;
+          const nextPerf = Math.max(55, Math.min(99, prev.scorePerformance + delta));
+          const nextSeo = Math.max(70, Math.min(100, prev.scoreSeo + (delta > 0 ? 1 : 0)));
+          return {
+            ...prev,
+            scorePerformance: nextPerf,
+            scoreSeo: nextSeo,
+            lastAnalyzed: "Vừa phân tích lại (Mock)",
+            history: [
+              ...prev.history.slice(-4),
+              { date: "Hôm nay", performance: nextPerf, seo: nextSeo },
+            ],
+          };
+        });
+        setRunning(false);
+        addToast(
+          "Hoàn tất mô phỏng PageSpeed",
+          `Đã cập nhật kết quả ${device === "mobile" ? "Mobile" : "Desktop"} cho ${activeProject.domain} (Mock Data).`
+        );
+      }, 1000);
+      return;
+    }
+
+    if (activeProject.id === "0") {
+      addToast("Chưa có Website", "Hãy tạo Website trước khi chạy PageSpeed.", "warning");
+      return;
+    }
+
     setRunning(true);
-    setTimeout(() => {
-      updatePageSpeedDevice(activeProject.id, device, (prev) => {
-        const delta = prev.scorePerformance < 96 ? 2 : -1;
-        const nextPerf = Math.max(55, Math.min(99, prev.scorePerformance + delta));
-        const nextSeo = Math.max(70, Math.min(100, prev.scoreSeo + (delta > 0 ? 1 : 0)));
-        return {
-          ...prev,
-          scorePerformance: nextPerf,
-          scoreSeo: nextSeo,
-          lastAnalyzed: "Vừa phân tích lại (Mock)",
-          history: [
-            ...prev.history.slice(-4),
-            { date: "Hôm nay", performance: nextPerf, seo: nextSeo },
-          ],
-        };
+    setJobProgress(10);
+    try {
+      const dispatch = await api.pagespeed.analyze(activeProject.id, {
+        strategy: device,
+        force_refresh: true,
       });
-      setRunning(false);
+      await pollAuditJob(dispatch.job_id, {
+        onProgress: (job) => setJobProgress(job.progress_pct),
+      });
+      await refreshLiveProjectData(activeProject.id);
       addToast(
-        "Hoàn tất mô phỏng PageSpeed",
-        `Đã cập nhật kết quả ${device === "mobile" ? "Mobile" : "Desktop"} cho ${activeProject.domain} (Mock Data).`
+        "Hoàn tất phân tích Google PageSpeed",
+        `Đã cập nhật chỉ số ${device} từ Google PSI API v5 cho ${activeProject.domain}.`
       );
-    }, 1000);
+    } catch (err) {
+      addToast(
+        "Lỗi PageSpeed API",
+        err instanceof Error ? err.message : "Không thể chạy phân tích PageSpeed.",
+        "error"
+      );
+    } finally {
+      setRunning(false);
+      setJobProgress(0);
+    }
   };
 
   return (
@@ -171,7 +223,8 @@ export function PageSpeedPage() {
           >
             {running ? (
               <>
-                <Loader2 className="h-3.5 w-3.5 animate-spin" /> Đang phân tích (Mock)...
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />{" "}
+                {isLiveMode ? `Đang đo Google PSI (${jobProgress}%)...` : "Đang phân tích (Mock)..."}
               </>
             ) : (
               <>
@@ -182,13 +235,16 @@ export function PageSpeedPage() {
         </div>
       </div>
 
-      <DemoBanner message="Giao diện lấy cảm hứng từ Google PageSpeed Insights & Lighthouse. Toàn bộ điểm số và Core Web Vitals là Mock Data — KHÔNG gọi Google PageSpeed Insights API." />
+      <DemoBanner
+        message="Giao diện lấy cảm hứng từ Google PageSpeed Insights & Lighthouse. Toàn bộ điểm số và Core Web Vitals là Mock Data — KHÔNG gọi Google PageSpeed Insights API."
+        liveMessage="Đang kết nối Google PageSpeed Insights API v5 qua Redis Queue và lưu kết quả Core Web Vitals vào PostgreSQL."
+      />
 
       {/* Unified Lighthouse Scores + Core Web Vitals Panel */}
       <section className="overflow-hidden rounded-md border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-5 py-3.5 dark:border-slate-800">
           <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-            Lighthouse Overview &amp; Core Web Vitals ({device === "mobile" ? "Mobile" : "Desktop"} – Mock)
+            Lighthouse Overview &amp; Core Web Vitals ({device === "mobile" ? "Mobile" : "Desktop"} – {isLiveMode ? "Google PSI" : "Mock"})
           </h2>
           <div className="flex items-center gap-3 text-[11px] text-slate-500">
             <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-emerald-600" /> 90–100 Tốt</span>
@@ -316,7 +372,7 @@ export function PageSpeedPage() {
 
         <div className="p-5 xl:col-span-5">
           <h2 className="mb-3 text-sm font-semibold text-slate-900 dark:text-slate-100">
-            Xu hướng điểm qua các lần đo (Mock)
+            {isLiveMode ? "Xu hướng điểm qua các lần đo (PostgreSQL)" : "Xu hướng điểm qua các lần đo (Mock)"}
           </h2>
           <EChartBox option={historyOption} height={240} />
         </div>

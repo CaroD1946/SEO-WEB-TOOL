@@ -1,4 +1,5 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import type { EChartsOption } from "echarts";
 import {
   Search,
@@ -8,9 +9,13 @@ import {
   Loader2,
   Eye,
   Trash2,
+  Link2,
+  CheckCircle2,
 } from "lucide-react";
 import { useDemo } from "@/context/DemoContext";
 import { mockInspectUrl } from "@/mock/indexing";
+import { api } from "@/services/api";
+import { mapIndexCheck } from "@/services/mappers";
 import type { IndexedUrlRecord, IndexStatus } from "@/types/seo";
 import { Badge } from "@/components/ui/Badge";
 import { Modal } from "@/components/ui/Modal";
@@ -44,14 +49,31 @@ export function IndexCheckerPage() {
     indexRecords,
     addIndexRecords,
     deleteIndexRecord,
+    refreshLiveProjectData,
+    isLiveMode,
+    gscConnected,
+    liveQuotaRemaining,
     addToast,
     theme,
   } = useDemo();
 
+  const [searchParams, setSearchParams] = useSearchParams();
   const [singleUrl, setSingleUrl] = useState("");
   const [bulkText, setBulkText] = useState("");
   const [bulkOpen, setBulkOpen] = useState(false);
   const [checking, setChecking] = useState(false);
+  const [connectingGsc, setConnectingGsc] = useState(false);
+
+  useEffect(() => {
+    if (searchParams.get("gsc") === "connected") {
+      addToast("Đã liên kết Google Search Console", "Bạn có thể kiểm tra Index URL thật ngay bây giờ.");
+      searchParams.delete("gsc");
+      setSearchParams(searchParams, { replace: true });
+      if (isLiveMode) {
+        void refreshLiveProjectData(activeProject.id);
+      }
+    }
+  }, [searchParams, setSearchParams, addToast, isLiveMode, refreshLiveProjectData, activeProject.id]);
   const [statusFilter, setStatusFilter] = useState<string>("ALL");
   const [search, setSearch] = useState("");
   const [inspectItem, setInspectItem] = useState<IndexedUrlRecord | null>(null);
@@ -108,28 +130,72 @@ export function IndexCheckerPage() {
     [summary, isDark]
   );
 
-  const handleSingleCheck = (e: React.FormEvent) => {
+  const handleConnectGsc = async () => {
+    setConnectingGsc(true);
+    try {
+      const res = await api.gsc.redirect();
+      window.location.href = res.auth_url;
+    } catch (err) {
+      addToast(
+        "Lỗi kết nối Google Search Console",
+        err instanceof Error ? err.message : "Không thể tạo liên kết OAuth.",
+        "error"
+      );
+      setConnectingGsc(false);
+    }
+  };
+
+  const handleSingleCheck = async (e: React.FormEvent) => {
     e.preventDefault();
     const raw = singleUrl.trim();
     if (!raw) {
-      addToast("Chưa nhập URL", "Vui lòng nhập đường dẫn cần kiểm tra mô phỏng.", "warning");
+      addToast("Chưa nhập URL", "Vui lòng nhập đường dẫn cần kiểm tra.", "warning");
       return;
     }
     const normalized = raw.startsWith("http")
       ? raw
       : `https://${activeProject.domain}${raw.startsWith("/") ? raw : `/${raw}`}`;
 
+    if (!isLiveMode) {
+      setChecking(true);
+      setTimeout(() => {
+        const record = mockInspectUrl(activeProject.id, normalized);
+        addIndexRecords([record]);
+        setChecking(false);
+        setSingleUrl("");
+        addToast("Đã kiểm tra URL (Mô phỏng)", `${record.url} → ${record.indexStatus}`);
+      }, 550);
+      return;
+    }
+
+    if (!gscConnected) {
+      addToast("Chưa liên kết Google Search Console", "Nhấn 'Kết nối Google Search Console' trước khi kiểm tra thật.", "warning");
+      return;
+    }
+
     setChecking(true);
-    setTimeout(() => {
-      const record = mockInspectUrl(activeProject.id, normalized);
-      addIndexRecords([record]);
-      setChecking(false);
+    try {
+      const res = await api.indexChecks.inspect(activeProject.id, { urls: [normalized] });
+      const mapped = res.results.map(mapIndexCheck);
+      addIndexRecords(mapped);
+      await refreshLiveProjectData(activeProject.id);
       setSingleUrl("");
-      addToast("Đã kiểm tra URL (Mô phỏng)", `${record.url} → ${record.indexStatus}`);
-    }, 550);
+      addToast(
+        "Đã kiểm tra GSC URL Inspection",
+        `${normalized} → ${mapped[0]?.indexStatus || "OK"} (Còn ${res.daily_quota_remaining}/2000 lượt hôm nay)`
+      );
+    } catch (err) {
+      addToast(
+        "Lỗi Google URL Inspection",
+        err instanceof Error ? err.message : "Không thể kiểm tra URL.",
+        "error"
+      );
+    } finally {
+      setChecking(false);
+    }
   };
 
-  const handleBulkCheck = () => {
+  const handleBulkCheck = async () => {
     const lines = bulkText
       .split(/\r?\n/)
       .map((l) => l.trim())
@@ -139,20 +205,51 @@ export function IndexCheckerPage() {
       addToast("Danh sách trống", "Hãy nhập mỗi dòng 1 URL để kiểm tra hàng loạt.", "warning");
       return;
     }
+    const normalizedList = lines.map((line) =>
+      line.startsWith("http")
+        ? line
+        : `https://${activeProject.domain}${line.startsWith("/") ? line : `/${line}`}`
+    );
+
+    if (!isLiveMode) {
+      setChecking(true);
+      setTimeout(() => {
+        const newRecords = normalizedList.map((url) => mockInspectUrl(activeProject.id, url));
+        addIndexRecords(newRecords);
+        setChecking(false);
+        setBulkOpen(false);
+        setBulkText("");
+        addToast("Hoàn tất Bulk Check (Mock)", `Đã mô phỏng kiểm tra ${newRecords.length} URLs.`);
+      }, 700);
+      return;
+    }
+
+    if (!gscConnected) {
+      addToast("Chưa liên kết Google Search Console", "Nhấn 'Kết nối Google Search Console' trước.", "warning");
+      return;
+    }
+
     setChecking(true);
-    setTimeout(() => {
-      const newRecords = lines.map((line) => {
-        const normalized = line.startsWith("http")
-          ? line
-          : `https://${activeProject.domain}${line.startsWith("/") ? line : `/${line}`}`;
-        return mockInspectUrl(activeProject.id, normalized);
-      });
-      addIndexRecords(newRecords);
-      setChecking(false);
+    try {
+      const res = await api.indexChecks.inspect(activeProject.id, { urls: normalizedList });
+      const mapped = res.results.map(mapIndexCheck);
+      addIndexRecords(mapped);
+      await refreshLiveProjectData(activeProject.id);
       setBulkOpen(false);
       setBulkText("");
-      addToast("Hoàn tất Bulk Check (Mock)", `Đã mô phỏng kiểm tra ${newRecords.length} URLs.`);
-    }, 700);
+      addToast(
+        "Hoàn tất Bulk Check GSC",
+        `Đã kiểm tra ${mapped.length} URLs (Còn ${res.daily_quota_remaining}/2000 lượt hôm nay).`
+      );
+    } catch (err) {
+      addToast(
+        "Lỗi Bulk Inspection",
+        err instanceof Error ? err.message : "Không thể kiểm tra danh sách URL.",
+        "error"
+      );
+    } finally {
+      setChecking(false);
+    }
   };
 
   const handleExportCsv = () => {
@@ -183,7 +280,25 @@ export function IndexCheckerPage() {
             <code>/admin</code>, <code>/draft</code>, <code>/404</code>, <code>/new</code> để xem trạng thái mẫu
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {isLiveMode && (
+            gscConnected ? (
+              <span className="inline-flex items-center gap-1.5 rounded-md border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-medium text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300">
+                <CheckCircle2 className="h-3.5 w-3.5" />
+                GSC Connected ({liveQuotaRemaining ?? 2000}/2000)
+              </span>
+            ) : (
+              <button
+                type="button"
+                disabled={connectingGsc}
+                onClick={() => void handleConnectGsc()}
+                className="inline-flex items-center gap-1.5 rounded-md bg-emerald-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-700 disabled:opacity-60"
+              >
+                {connectingGsc ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Link2 className="h-3.5 w-3.5" />}
+                Kết nối Google Search Console
+              </button>
+            )
+          )}
           <button
             type="button"
             onClick={() => setBulkOpen(true)}
@@ -203,7 +318,10 @@ export function IndexCheckerPage() {
         </div>
       </div>
 
-      <DemoBanner message="Mô phỏng kiểm tra tình trạng lập chỉ mục URL theo logic quy tắc mẫu. KHÔNG gọi Google Search Console URL Inspection API." />
+      <DemoBanner
+        message="Mô phỏng kiểm tra tình trạng lập chỉ mục URL theo logic quy tắc mẫu. KHÔNG gọi Google Search Console URL Inspection API."
+        liveMessage="Kết nối Google Search Console URL Inspection API thật (OAuth 2.0, giới hạn Quota Guard 2.000 lượt/ngày/website)."
+      />
 
       {/* Unified Summary Strip + Donut */}
       <div className="grid grid-cols-1 divide-y divide-slate-200 rounded-md border border-slate-200 bg-white lg:grid-cols-12 lg:divide-x lg:divide-y-0 dark:divide-slate-800 dark:border-slate-800 dark:bg-slate-900">
@@ -245,11 +363,11 @@ export function IndexCheckerPage() {
           >
             {checking ? (
               <>
-                <Loader2 className="h-3.5 w-3.5 animate-spin" /> Đang mô phỏng...
+                <Loader2 className="h-3.5 w-3.5 animate-spin" /> {isLiveMode ? "Đang gọi GSC API..." : "Đang mô phỏng..."}
               </>
             ) : (
               <>
-                <Play className="h-3.5 w-3.5" /> Kiểm tra URL (Mock)
+                <Play className="h-3.5 w-3.5" /> {isLiveMode ? "Kiểm tra URL (GSC)" : "Kiểm tra URL (Mock)"}
               </>
             )}
           </button>
