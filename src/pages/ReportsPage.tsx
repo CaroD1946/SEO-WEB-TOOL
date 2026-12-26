@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Download, Printer, FileDown, Calendar, RefreshCw } from "lucide-react";
+import { Download, Printer, FileDown, Calendar, RefreshCw, FileBarChart2 } from "lucide-react";
 import { useDemo } from "@/context/DemoContext";
-import { buildReportsForProject } from "@/mock/reports";
 import { api } from "@/services/api";
 import type { SeoReportTemplate } from "@/types/seo";
 import { Badge } from "@/components/ui/Badge";
@@ -194,11 +193,8 @@ function mapLiveReportResponse(
 export function ReportsPage() {
   const {
     activeProject,
-    rankings,
-    indexRecords,
-    technicalIssues,
-    pagespeedMap,
     isLiveMode,
+    setAuthModalOpen,
     addToast,
   } = useDemo();
 
@@ -207,17 +203,15 @@ export function ReportsPage() {
   const [liveReport, setLiveReport] = useState<SeoReportTemplate | null>(null);
   const [loadingLive, setLoadingLive] = useState(false);
 
-  const mockReports = useMemo(
-    () =>
-      buildReportsForProject(
-        activeProject,
-        rankings,
-        indexRecords,
-        technicalIssues,
-        pagespeedMap[activeProject.id],
-        dateRange
-      ),
-    [activeProject, rankings, indexRecords, technicalIssues, pagespeedMap, dateRange]
+  const reportTabs = useMemo(
+    () => [
+      { id: "rep-overview", type: "SEO Overview Report" },
+      { id: "rep-technical", type: "Technical SEO Report" },
+      { id: "rep-keyword", type: "Keyword Report" },
+      { id: "rep-pagespeed", type: "PageSpeed Report" },
+      { id: "rep-content", type: "Content Audit Report" },
+    ],
+    []
   );
 
   const fetchLiveReport = useCallback(async () => {
@@ -245,12 +239,10 @@ export function ReportsPage() {
     void fetchLiveReport();
   }, [fetchLiveReport]);
 
-  const fallbackMock =
-    mockReports.find((r) => r.id === selectedReportId) || mockReports[0];
-  const activeReport = isLiveMode && liveReport ? liveReport : fallbackMock;
+  const activeReport: SeoReportTemplate | null = isLiveMode ? liveReport : null;
 
   const handleExportCsv = (rep = activeReport) => {
-    if (!rep.rows.length) {
+    if (!rep || !rep.rows.length) {
       addToast("Không có dữ liệu bảng để xuất", "Báo cáo này chưa có dòng chi tiết.", "warning");
       return;
     }
@@ -259,11 +251,12 @@ export function ReportsPage() {
     downloadCsv(`${rep.id}-${activeProject.domain}.csv`, headers, rows);
     addToast(
       "Đã xuất báo cáo CSV",
-      `${rep.title} (${rows.length} dòng ${isLiveMode ? "PostgreSQL" : "Mock Data"}).`
+      `${rep.title} (${rows.length} dòng từ PostgreSQL).`
     );
   };
 
   const handlePrintOrPdf = (isPdf: boolean) => {
+    if (!activeReport) return;
     const prevTitle = document.title;
     document.title = `${activeReport.id}-${activeProject.domain}`;
     addToast(
@@ -343,13 +336,13 @@ export function ReportsPage() {
       </div>
 
       <DemoBanner
-        message="Trang báo cáo tổng hợp trực tiếp từ dữ liệu Mock trong phiên Demo hiện tại. Hỗ trợ xem trước, xuất CSV thực tế và In / Lưu PDF trực tiếp từ trình duyệt."
+        message="Báo cáo tổng hợp cần đăng nhập tài khoản để truy xuất dữ liệu đã lưu từ PostgreSQL (không dùng mẫu báo cáo giả)."
         liveMessage="Báo cáo được truy vấn trực tiếp từ endpoint `/api/websites/{id}/reports` trên PostgreSQL và hỗ trợ Export CSV / In PDF."
       />
 
       {/* Flat Horizontal Tabs for 5 Report Types */}
       <div className="no-print flex overflow-x-auto border-b border-slate-200 dark:border-slate-800">
-        {mockReports.map((rep) => {
+        {reportTabs.map((rep) => {
           const isSel = rep.id === selectedReportId;
           return (
             <button
@@ -370,13 +363,32 @@ export function ReportsPage() {
       </div>
 
       {/* Printable Flat Report Container */}
+      {!activeReport ? (
+        <div className="rounded-md border border-dashed border-slate-300 bg-white py-12 text-center dark:border-slate-700 dark:bg-slate-900">
+          <FileBarChart2 className="mx-auto h-9 w-9 text-indigo-500" />
+          <p className="mt-3 text-sm font-semibold text-slate-800 dark:text-slate-100">
+            {isLiveMode
+              ? activeProject.id === "0"
+                ? "Hãy thêm ít nhất 1 website trong My Projects để tạo báo cáo"
+                : "Đang tải báo cáo từ PostgreSQL..."
+              : "Đăng nhập để xem và xuất báo cáo SEO từ PostgreSQL"}
+          </p>
+          {!isLiveMode && (
+            <button
+              type="button"
+              onClick={() => setAuthModalOpen(true)}
+              className="mt-3 rounded-md bg-indigo-600 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-indigo-700"
+            >
+              Đăng nhập tài khoản →
+            </button>
+          )}
+        </div>
+      ) : (
       <section className="print-container overflow-hidden rounded-md border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
         <div className="border-b border-slate-200 px-5 py-4 dark:border-slate-800">
           <div className="flex items-center gap-2">
             <Badge variant="primary">{activeReport.type}</Badge>
-            <Badge variant={isLiveMode ? "success" : "demo"}>
-              {isLiveMode ? "LIVE POSTGRESQL" : "MOCK DATA"}
-            </Badge>
+            <Badge variant="success">LIVE POSTGRESQL</Badge>
           </div>
           <h2 className="mt-2 text-lg font-semibold text-slate-900 dark:text-white">
             {activeReport.title}
@@ -425,6 +437,7 @@ export function ReportsPage() {
           </div>
         )}
       </section>
+      )}
     </div>
   );
 }

@@ -41,6 +41,7 @@ export function ProjectsPage() {
     updateProjectAsync,
     deleteProjectAsync,
     isLiveMode,
+    setAuthModalOpen,
     addToast,
   } = useDemo();
 
@@ -62,13 +63,20 @@ export function ProjectsPage() {
     resolver: zodResolver(projectSchema),
   });
 
-  const filtered = projects.filter(
-    (p) =>
-      p.name.toLowerCase().includes(search.toLowerCase()) ||
-      p.domain.toLowerCase().includes(search.toLowerCase())
-  );
+  const filtered = isLiveMode
+    ? projects.filter(
+        (p) =>
+          p.id !== "0" &&
+          (p.name.toLowerCase().includes(search.toLowerCase()) ||
+            p.domain.toLowerCase().includes(search.toLowerCase()))
+      )
+    : [];
 
   const openAdd = () => {
+    if (!isLiveMode) {
+      setAuthModalOpen(true);
+      return;
+    }
     setEditing(null);
     reset({ name: "", domain: "", description: "" });
     setFormOpen(true);
@@ -141,7 +149,7 @@ export function ProjectsPage() {
             My Projects
           </h1>
           <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-            {projects.length} website mẫu • Dự án đang kích hoạt:{" "}
+            {isLiveMode ? `${filtered.length} website trong PostgreSQL` : "Đăng nhập để lưu và quản lý danh sách website"} • Dự án hiện tại:{" "}
             <strong className="text-indigo-600 dark:text-indigo-400">{activeProject.domain}</strong>
           </p>
         </div>
@@ -198,9 +206,29 @@ export function ProjectsPage() {
         </div>
       </div>
 
-      <DemoBanner message="Quản lý danh sách website mẫu trong phiên Demo (lưu tạm bằng React State & localStorage). Không thực hiện xác minh DNS hay kết nối máy chủ thật." />
+      <DemoBanner
+        message="Đăng nhập tài khoản để tạo, lưu trữ và theo dõi nhiều website trong cơ sở dữ liệu PostgreSQL."
+        liveMessage="Đang quản lý danh sách website lưu trong PostgreSQL."
+      />
 
-      {filtered.length === 0 ? (
+      {!isLiveMode ? (
+        <div className="rounded-md border border-dashed border-slate-300 bg-white py-12 text-center dark:border-slate-700 dark:bg-slate-900">
+          <Globe className="mx-auto h-9 w-9 text-indigo-500" />
+          <p className="mt-3 text-sm font-semibold text-slate-800 dark:text-slate-100">
+            Đăng nhập để lưu &amp; quản lý nhiều website
+          </p>
+          <p className="mt-1 text-xs text-slate-500">
+            Nếu chỉ cần kiểm tra nhanh không cần lưu lịch sử, bạn có thể dùng ngay Google SEO Checker, PageSpeed, Rank Tracker hoặc Keyword Research.
+          </p>
+          <button
+            type="button"
+            onClick={() => setAuthModalOpen(true)}
+            className="mt-3 rounded-md bg-indigo-600 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-indigo-700"
+          >
+            Đăng nhập ngay →
+          </button>
+        </div>
+      ) : filtered.length === 0 ? (
         <div className="rounded-md border border-slate-200 bg-white py-12 text-center dark:border-slate-800 dark:bg-slate-900">
           <Globe className="mx-auto h-9 w-9 text-slate-300 dark:text-slate-600" />
           <p className="mt-3 text-sm font-medium text-slate-700 dark:text-slate-200">

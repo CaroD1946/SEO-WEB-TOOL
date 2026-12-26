@@ -1,38 +1,71 @@
 import { useMemo, useState } from "react";
 import type { EChartsOption } from "echarts";
-import { Plus, Trash2, Swords } from "lucide-react";
+import { Swords, Search, Loader2, ExternalLink } from "lucide-react";
 import { useDemo } from "@/context/DemoContext";
-import { createMockCompetitor } from "@/mock/competitors";
+import { api, type CompetitorCompareResponse } from "@/services/api";
 import { Badge } from "@/components/ui/Badge";
 import { DemoBanner } from "@/components/ui/DemoBanner";
 import { KpiStrip } from "@/components/ui/KpiStrip";
 import { EChartBox } from "@/components/charts/EChartBox";
 
+function normalizeUrl(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return "";
+  return /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+}
+
 export function CompetitorAnalysisPage() {
-  const {
-    activeProject,
-    competitors,
-    addCompetitor,
-    deleteCompetitor,
-    addKeyword,
-    addToast,
-    theme,
-  } = useDemo();
+  const { activeProject, isLiveMode, addToast, theme } = useDemo();
 
-  const [domainInput, setDomainInput] = useState("");
-  const projectCompetitors = useMemo(
-    () => competitors.filter((c) => c.projectId === activeProject.id),
-    [competitors, activeProject.id]
+  const [yourUrl, setYourUrl] = useState(() =>
+    isLiveMode && activeProject.id !== "0"
+      ? `https://${activeProject.domain}`
+      : "https://carodlibrary.id.vn"
   );
-  const [selectedId, setSelectedId] = useState<string>("");
-
-  const activeCompetitor =
-    projectCompetitors.find((c) => c.id === selectedId) || projectCompetitors[0] || null;
+  const [competitorUrl, setCompetitorUrl] = useState("");
+  const [keyword, setKeyword] = useState("");
+  const [country, setCountry] = useState("VN");
+  const [strategy, setStrategy] = useState<"mobile" | "desktop">("mobile");
+  const [loading, setLoading] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [result, setResult] = useState<CompetitorCompareResponse | null>(null);
 
   const isDark = theme === "dark";
 
+  const handleCompare = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const u1 = normalizeUrl(yourUrl);
+    const u2 = normalizeUrl(competitorUrl);
+    if (!u1 || !u2) {
+      addToast("Thiếu URL", "Vui lòng nhập đầy đủ URL của bạn và URL đối thủ.", "warning");
+      return;
+    }
+
+    setLoading(true);
+    setErrorMsg(null);
+    try {
+      const res = await api.publicTools.competitorCompare({
+        your_url: u1,
+        competitor_url: u2,
+        keyword: keyword.trim() || undefined,
+        country,
+        strategy,
+      });
+      setResult(res);
+      addToast("Hoàn tất so sánh đối thủ thật", `${u1} vs ${u2}`);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Không thể so sánh 2 website.";
+      setErrorMsg(msg);
+      addToast("Lỗi so sánh đối thủ", msg, "error");
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const compareOption: EChartsOption = useMemo(() => {
-    if (!activeCompetitor) return {};
+    if (!result) return {};
+    const y = result.your_lighthouse;
+    const c = result.competitor_lighthouse;
     return {
       tooltip: { trigger: "axis" },
       legend: {
@@ -43,283 +76,233 @@ export function CompetitorAnalysisPage() {
       grid: { left: 48, right: 20, top: 38, bottom: 28 },
       xAxis: {
         type: "category",
-        data: ["Organic Keywords", "SEO Health Score", "Traffic (x100)"],
+        data: ["Performance", "SEO Score", "Accessibility", "Best Practices"],
         axisLabel: { color: isDark ? "#cbd5e1" : "#334155", fontSize: 11 },
       },
       yAxis: {
         type: "value",
+        min: 0,
+        max: 100,
         splitLine: { lineStyle: { color: isDark ? "#1e293b" : "#f1f5f9" } },
       },
       series: [
         {
-          name: `${activeProject.domain} (Bạn)`,
+          name: result.your_url,
           type: "bar",
           barWidth: 24,
           itemStyle: { color: "#4f46e5", borderRadius: [4, 4, 0, 0] },
-          data: [
-            activeProject.totalKeywords,
-            activeProject.seoScore,
-            Math.round(activeProject.organicClicks / 100),
-          ],
+          data: [y.performance_score, y.seo_score, y.accessibility_score, y.best_practices_score],
         },
         {
-          name: `${activeCompetitor.domain} (Đối thủ Mock)`,
+          name: result.competitor_url,
           type: "bar",
           barWidth: 24,
           itemStyle: { color: "#0ea5e9", borderRadius: [4, 4, 0, 0] },
-          data: [
-            activeCompetitor.organicKeywords,
-            activeCompetitor.seoHealthScore,
-            Math.round(activeCompetitor.estimatedTraffic / 100),
-          ],
+          data: [c.performance_score, c.seo_score, c.accessibility_score, c.best_practices_score],
         },
       ],
     };
-  }, [activeProject, activeCompetitor, isDark]);
-
-  const handleAddCompetitor = (e: React.FormEvent) => {
-    e.preventDefault();
-    const raw = domainInput.trim();
-    if (!raw || !raw.includes(".")) {
-      addToast("Domain chưa hợp lệ", "Vui lòng nhập tên miền đối thủ mẫu (vd: competitor.vn).", "warning");
-      return;
-    }
-    const created = createMockCompetitor(activeProject.id, raw);
-    addCompetitor(created);
-    setSelectedId(created.id);
-    setDomainInput("");
-    addToast("Đã thêm đối thủ mẫu", `${created.domain} đã được sinh số liệu so sánh Mock.`);
-  };
+  }, [result, isDark]);
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-white">
-            Competitor Analysis
-          </h1>
-          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-            So sánh <strong>{activeProject.domain}</strong> với các domain đối thủ mẫu
-          </p>
-        </div>
-
-        <form onSubmit={handleAddCompetitor} className="flex items-center gap-2">
-          <input
-            type="text"
-            value={domainInput}
-            onChange={(e) => setDomainInput(e.target.value)}
-            placeholder="Nhập domain đối thủ mẫu (vd: shopdoithu.vn)"
-            className="w-64 rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-900"
-          />
-          <button
-            type="submit"
-            className="inline-flex items-center gap-1.5 rounded-md bg-indigo-600 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-indigo-700"
-          >
-            <Plus className="h-3.5 w-3.5" /> So sánh đối thủ
-          </button>
-        </form>
+      <div>
+        <h1 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-white">
+          Competitor Analysis (Live Comparison)
+        </h1>
+        <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+          So sánh đối đầu trực tiếp giữa website của bạn và đối thủ bằng Google PageSpeed Insights v5 &amp; thứ hạng Google SERP thật (Serper.dev)
+        </p>
       </div>
 
-      <DemoBanner message="Tất cả chỉ số đối thủ (Organic Keywords, Estimated Traffic, Keyword Gap) đều là Mock Data minh họa — KHÔNG thu thập dữ liệu thật từ website đối thủ." />
+      <DemoBanner
+        message="So sánh trực tiếp qua Google PageSpeed Insights v5 và Serper.dev Google SERP (không dùng số liệu ước lượng giả)."
+        liveMessage="So sánh đối đầu trực tiếp bằng Google Lighthouse PSI v5 và Serper.dev Google SERP."
+      />
 
-      {/* Competitor Selector Tabs */}
-      {projectCompetitors.length > 0 && (
-        <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 pb-3 dark:border-slate-800">
-          {projectCompetitors.map((comp) => {
-            const isSel = activeCompetitor?.id === comp.id;
-            return (
-              <div
-                key={comp.id}
-                className={`inline-flex items-center gap-2 rounded-md border px-3 py-1.5 text-xs font-medium transition-colors ${
-                  isSel
-                    ? "border-indigo-500 bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300"
-                    : "border-slate-200 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
-                }`}
-              >
-                <button
-                  type="button"
-                  onClick={() => setSelectedId(comp.id)}
-                  className="inline-flex items-center gap-1.5"
-                >
-                  <Swords className="h-3.5 w-3.5" />
-                  {comp.domain}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    deleteCompetitor(comp.id);
-                    addToast("Đã xóa đối thủ mẫu", comp.domain, "info");
-                  }}
-                  className="text-slate-400 hover:text-rose-600"
-                  title="Xóa"
-                >
-                  <Trash2 className="h-3 w-3" />
-                </button>
-              </div>
-            );
-          })}
+      <form
+        onSubmit={handleCompare}
+        className="grid grid-cols-1 gap-3 rounded-md border border-slate-200 bg-white p-4 md:grid-cols-12 dark:border-slate-800 dark:bg-slate-900"
+      >
+        <div className="md:col-span-3">
+          <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-300">
+            URL Website của bạn
+          </label>
+          <input
+            type="text"
+            value={yourUrl}
+            onChange={(e) => setYourUrl(e.target.value)}
+            placeholder="https://carodlibrary.id.vn"
+            required
+            className="w-full rounded-md border border-slate-200 bg-slate-50/70 px-3 py-1.5 text-xs outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-800"
+          />
+        </div>
+        <div className="md:col-span-3">
+          <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-300">
+            URL Đối thủ cần so sánh
+          </label>
+          <input
+            type="text"
+            value={competitorUrl}
+            onChange={(e) => setCompetitorUrl(e.target.value)}
+            placeholder="https://doithu.com"
+            required
+            className="w-full rounded-md border border-slate-200 bg-slate-50/70 px-3 py-1.5 text-xs outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-800"
+          />
+        </div>
+        <div className="md:col-span-3">
+          <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-300">
+            Từ khóa đối chiếu Google (Tùy chọn)
+          </label>
+          <input
+            type="text"
+            value={keyword}
+            onChange={(e) => setKeyword(e.target.value)}
+            placeholder="vd: thiết kế web chuẩn seo"
+            className="w-full rounded-md border border-slate-200 bg-slate-50/70 px-3 py-1.5 text-xs outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-800"
+          />
+        </div>
+        <div className="md:col-span-1">
+          <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-300">
+            Thiết bị
+          </label>
+          <select
+            value={strategy}
+            onChange={(e) => setStrategy(e.target.value as "mobile" | "desktop")}
+            className="w-full rounded-md border border-slate-200 bg-white px-2 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-800"
+          >
+            <option value="mobile">Mobile</option>
+            <option value="desktop">Desktop</option>
+          </select>
+        </div>
+        <div className="flex items-end gap-1.5 md:col-span-2">
+          <select
+            value={country}
+            onChange={(e) => setCountry(e.target.value)}
+            className="w-20 rounded-md border border-slate-200 bg-white px-2 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-800"
+          >
+            <option value="VN">VN</option>
+            <option value="US">US</option>
+          </select>
+          <button
+            type="submit"
+            disabled={loading}
+            className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-md bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-indigo-700 disabled:opacity-60"
+          >
+            {loading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Search className="h-3.5 w-3.5" />}
+            So sánh
+          </button>
+        </div>
+      </form>
+
+      {errorMsg && (
+        <div className="rounded-md border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-700 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-300">
+          {errorMsg}
         </div>
       )}
 
-      {!activeCompetitor ? (
-        <div className="rounded-md border border-slate-200 bg-white py-12 text-center text-xs text-slate-500 dark:border-slate-800 dark:bg-slate-900">
-          Chưa có đối thủ mẫu cho dự án này. Hãy nhập một tên miền ở ô phía trên để tạo dữ liệu so sánh Mock.
+      {!result && !loading && (
+        <div className="rounded-md border border-dashed border-slate-300 bg-white/70 py-12 text-center dark:border-slate-700 dark:bg-slate-900/50">
+          <Swords className="mx-auto h-9 w-9 text-indigo-500" />
+          <p className="mt-3 text-sm font-medium text-slate-800 dark:text-slate-100">
+            Nhập URL website đối thủ để đối chiếu dữ liệu thật
+          </p>
+          <p className="mt-1 text-xs text-slate-500">
+            Hệ thống sẽ đo Google Lighthouse (Performance, SEO, Core Web Vitals) cho cả 2 trang và kiểm tra vị trí Google thực tế cho từ khóa mục tiêu.
+          </p>
         </div>
-      ) : (
+      )}
+
+      {result && (
         <>
           <KpiStrip
             items={[
               {
-                label: "Organic Keywords",
-                value: activeCompetitor.organicKeywords,
-                trend: activeCompetitor.domain,
+                label: "Google SEO Score",
+                value: `${result.your_lighthouse.seo_score} vs ${result.competitor_lighthouse.seo_score}`,
+                trend: "Bạn vs Đối thủ (/100)",
+                trendTone:
+                  result.your_lighthouse.seo_score >= result.competitor_lighthouse.seo_score
+                    ? "positive"
+                    : "negative",
+              },
+              {
+                label: "Performance Score",
+                value: `${result.your_lighthouse.performance_score} vs ${result.competitor_lighthouse.performance_score}`,
+                trend: `${result.strategy.toUpperCase()} Speed`,
+                trendTone:
+                  result.your_lighthouse.performance_score >= result.competitor_lighthouse.performance_score
+                    ? "positive"
+                    : "negative",
+              },
+              {
+                label: "LCP Speed",
+                value: `${
+                  result.your_lighthouse.lcp_ms != null
+                    ? `${(result.your_lighthouse.lcp_ms / 1000).toFixed(2)}s`
+                    : "—"
+                } vs ${
+                  result.competitor_lighthouse.lcp_ms != null
+                    ? `${(result.competitor_lighthouse.lcp_ms / 1000).toFixed(2)}s`
+                    : "—"
+                }`,
+                trend: "Nhỏ hơn là nhanh hơn",
                 trendTone: "neutral",
               },
               {
-                label: "Estimated Traffic",
-                value: activeCompetitor.estimatedTraffic.toLocaleString("vi-VN"),
-                trend: "Lượt/tháng (Mock)",
-                trendTone: "neutral",
-              },
-              {
-                label: "Keyword Overlap",
-                value: `${activeCompetitor.keywordOverlapPct}%`,
-                trend: "Tỷ lệ trùng từ khóa",
-                trendTone: "positive",
-              },
-              {
-                label: "Competitor Avg Pos",
-                value: `#${activeCompetitor.avgPosition}`,
-                trend: `SEO Score ${activeCompetitor.seoHealthScore}/100`,
+                label: "Google SERP Position",
+                value: result.serp_comparison
+                  ? `${result.serp_comparison.your_position ? `#${result.serp_comparison.your_position}` : "Ngoài 100"} vs ${
+                      result.serp_comparison.competitor_position
+                        ? `#${result.serp_comparison.competitor_position}`
+                        : "Ngoài 100"
+                    }`
+                  : "Chưa nhập từ khóa",
+                trend: result.serp_comparison ? `"${result.serp_comparison.keyword}"` : "Nhập từ khóa để check SERP",
                 trendTone: "neutral",
               },
             ]}
           />
 
-          {/* Domain Comparison Chart */}
           <section className="rounded-md border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
             <div className="mb-3 flex items-center justify-between">
               <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                Domain Comparison: {activeProject.domain} vs {activeCompetitor.domain}
+                Google Lighthouse Head-to-Head ({result.strategy.toUpperCase()})
               </h2>
-              <Badge variant="demo">Mock Comparison</Badge>
+              <Badge variant="success">Live Google PSI v5</Badge>
             </div>
             <EChartBox option={compareOption} height={240} />
           </section>
 
-          {/* Unified Split Tables: Shared Keywords | Keyword Gap */}
-          <section className="grid grid-cols-1 divide-y divide-slate-200 overflow-hidden rounded-md border border-slate-200 bg-white xl:grid-cols-2 xl:divide-x xl:divide-y-0 dark:divide-slate-800 dark:border-slate-800 dark:bg-slate-900">
-            <div>
+          {result.serp_comparison && result.serp_comparison.top_results.length > 0 && (
+            <section className="overflow-hidden rounded-md border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
               <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3.5 dark:border-slate-800">
                 <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                  Shared Keywords ({activeCompetitor.sharedKeywords.length})
+                  Top 10 Google SERP thật cho "{result.serp_comparison.keyword}" ({result.serp_comparison.country})
                 </h2>
-                <span className="text-xs text-slate-500">Từ khóa cùng xếp hạng (Mock)</span>
+                <Badge variant="info">Serper.dev Live SERP</Badge>
               </div>
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  <thead className="border-b border-slate-200 bg-slate-50/80 text-[11px] font-semibold text-slate-500 uppercase dark:border-slate-800 dark:bg-slate-800/50">
-                    <tr>
-                      <th className="px-5 py-2.5">Keyword</th>
-                      <th className="px-3 py-2.5 text-right">Volume</th>
-                      <th className="px-3 py-2.5 text-right">Bạn</th>
-                      <th className="px-5 py-2.5 text-right">Đối thủ</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                    {activeCompetitor.sharedKeywords.map((sk) => (
-                      <tr key={sk.keyword} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40">
-                        <td className="px-5 py-2.5 font-medium text-slate-900 dark:text-white">
-                          {sk.keyword}
-                        </td>
-                        <td className="px-3 py-2.5 text-right tabular-nums">
-                          {sk.volume.toLocaleString("vi-VN")}
-                        </td>
-                        <td className="px-3 py-2.5 text-right font-semibold text-indigo-600 tabular-nums">
-                          #{sk.ourPosition}
-                        </td>
-                        <td className="px-5 py-2.5 text-right font-semibold text-sky-600 tabular-nums">
-                          #{sk.competitorPosition}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+              <div className="divide-y divide-slate-100 dark:divide-slate-800">
+                {result.serp_comparison.top_results.map((item) => (
+                  <div key={item.position} className="flex items-start justify-between gap-3 px-5 py-2.5 text-xs">
+                    <div className="min-w-0">
+                      <span className="mr-2 font-semibold text-indigo-600">#{item.position}</span>
+                      <a
+                        href={item.url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1 font-medium text-slate-900 hover:underline dark:text-slate-100"
+                      >
+                        {item.title} <ExternalLink className="h-3 w-3" />
+                      </a>
+                      <p className="mt-0.5 truncate font-mono text-[11px] text-slate-500">{item.url}</p>
+                    </div>
+                    <Badge variant="default">{item.domain}</Badge>
+                  </div>
+                ))}
               </div>
-            </div>
-
-            <div>
-              <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3.5 dark:border-slate-800">
-                <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                  Keyword Gap ({activeCompetitor.keywordGap.length})
-                </h2>
-                <span className="text-xs text-slate-500">Từ khóa đối thủ có nhưng bạn chưa có (Mock)</span>
-              </div>
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  <thead className="border-b border-slate-200 bg-slate-50/80 text-[11px] font-semibold text-slate-500 uppercase dark:border-slate-800 dark:bg-slate-800/50">
-                    <tr>
-                      <th className="px-5 py-2.5">Keyword</th>
-                      <th className="px-3 py-2.5 text-right">Volume</th>
-                      <th className="px-3 py-2.5 text-right">Đối thủ</th>
-                      <th className="px-5 py-2.5 text-right">Action</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                    {activeCompetitor.keywordGap.map((gap) => (
-                      <tr key={gap.keyword} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40">
-                        <td className="px-5 py-2.5 font-medium text-slate-900 dark:text-white">
-                          {gap.keyword}
-                          <div className="mt-1 flex gap-1">
-                            <Badge variant="default">{gap.intent}</Badge>
-                            <Badge variant={gap.opportunity === "High" ? "success" : "info"}>
-                              {gap.opportunity} Opp
-                            </Badge>
-                          </div>
-                        </td>
-                        <td className="px-3 py-2.5 text-right tabular-nums">
-                          {gap.volume.toLocaleString("vi-VN")}
-                        </td>
-                        <td className="px-3 py-2.5 text-right font-semibold text-sky-600 tabular-nums">
-                          #{gap.competitorPosition}
-                        </td>
-                        <td className="px-5 py-2.5 text-right">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              addKeyword({
-                                id: `kw-gap-${Date.now()}`,
-                                projectId: activeProject.id,
-                                keyword: gap.keyword,
-                                intent: gap.intent,
-                                position: 25,
-                                previousPosition: 28,
-                                searchVolume: gap.volume,
-                                difficulty: gap.difficulty,
-                                rankingUrl: "/planned-article",
-                                country: "VN",
-                                device: "Mobile",
-                                lastUpdated: "Từ Keyword Gap (Mock)",
-                                history: [
-                                  { date: "10/12", position: 28 },
-                                  { date: "17/12", position: 26 },
-                                  { date: "23/12", position: 25 },
-                                ],
-                              });
-                              addToast("Đã thêm từ Keyword Gap", `"${gap.keyword}" đã vào Rank Tracker.`);
-                            }}
-                            className="rounded border border-indigo-200 bg-indigo-50 px-2.5 py-1 font-medium text-indigo-700 hover:bg-indigo-100 dark:border-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300"
-                          >
-                            + Track
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          </section>
+            </section>
+          )}
         </>
       )}
     </div>

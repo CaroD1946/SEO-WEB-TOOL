@@ -355,6 +355,32 @@ export interface PublicIndexCheckResponse {
   checked_at: string;
 }
 
+export interface CompetitorCompareResponse {
+  strategy: "mobile" | "desktop";
+  your_url: string;
+  competitor_url: string;
+  your_lighthouse: ApiPageSpeedReport;
+  competitor_lighthouse: ApiPageSpeedReport;
+  serp_comparison: {
+    keyword: string;
+    country?: string;
+    your_position?: number | null;
+    your_matched_url?: string | null;
+    competitor_position?: number | null;
+    competitor_matched_url?: string | null;
+    top_results: Array<{
+      position: number;
+      domain: string;
+      title: string;
+      url: string;
+      snippet: string;
+    }>;
+    related_searches?: string[];
+    error?: string;
+  } | null;
+  checked_at: string;
+}
+
 export interface ApiGscAnalytics {
   connected: boolean;
   has_data: boolean;
@@ -651,6 +677,18 @@ export const api = {
 
     indexCheck: (payload: { url: string }) =>
       request<PublicIndexCheckResponse>("/public/index-check", {
+        method: "POST",
+        body: JSON.stringify(payload),
+      }),
+
+    competitorCompare: (payload: {
+      your_url: string;
+      competitor_url: string;
+      keyword?: string;
+      country?: string;
+      strategy?: "mobile" | "desktop";
+    }) =>
+      request<CompetitorCompareResponse>("/public/competitor-compare", {
         method: "POST",
         body: JSON.stringify(payload),
       }),

@@ -331,6 +331,17 @@ class AuditAndKeywordTest extends TestCase
             ->assertJsonPath('position', 3)
             ->assertJsonPath('in_top_100', true);
 
+        $this->postJson('/api/public/competitor-compare', [
+            'your_url' => 'https://carodlibrary.id.vn',
+            'competitor_url' => 'https://other.example',
+            'keyword' => 'seo website',
+            'strategy' => 'mobile',
+        ])
+            ->assertOk()
+            ->assertJsonPath('your_lighthouse.seo_score', 92)
+            ->assertJsonPath('serp_comparison.your_position', 3)
+            ->assertJsonPath('serp_comparison.competitor_position', 1);
+
         // Authenticated tracked keyword live rank check saves history
         $user = User::factory()->create();
         $website = Website::create([

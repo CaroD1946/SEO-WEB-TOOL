@@ -230,4 +230,75 @@ class PublicSeoController extends ApiController
             'checked_at' => now()->toIso8601String(),
         ]);
     }
+
+    /**
+     * Real head-to-head competitor comparison powered by Google PSI v5 & Serper.dev.
+     */
+    public function competitorCompare(
+        Request $request,
+        PageSpeedService $psi,
+        KeywordIntelService $intel
+    ): JsonResponse {
+        $validated = $request->validate([
+            'your_url' => ['required', 'string', 'max:512', new SafeExternalUrl()],
+            'competitor_url' => ['required', 'string', 'max:512', new SafeExternalUrl()],
+            'keyword' => ['nullable', 'string', 'max:120'],
+            'country' => ['sometimes', 'string', 'max:8'],
+            'strategy' => ['sometimes', 'in:mobile,desktop'],
+        ]);
+
+        $yourUrl = trim($validated['your_url']);
+        $competitorUrl = trim($validated['competitor_url']);
+        $strategy = (string) ($validated['strategy'] ?? 'mobile');
+        $keyword = isset($validated['keyword']) ? trim((string) $validated['keyword']) : '';
+        $country = strtoupper((string) ($validated['country'] ?? 'VN'));
+        $language = $country === 'VN' ? 'vi' : 'en';
+
+        try {
+            $yourPsi = $psi->analyze($yourUrl, $strategy);
+            $compPsi = $psi->analyze($competitorUrl, $strategy);
+        } catch (Throwable $e) {
+            return response()->json([
+                'message' => $e->getMessage(),
+            ], 502);
+        }
+
+        $serpComparison = null;
+        if ($keyword !== '' && $intel->isSerpConfigured()) {
+            try {
+                $yourHost = (string) (parse_url($yourUrl, PHP_URL_HOST) ?? $yourUrl);
+                $compHost = (string) (parse_url($competitorUrl, PHP_URL_HOST) ?? $competitorUrl);
+
+                $yourSerp = $intel->checkSerpRank($keyword, $yourHost, $country, $language);
+                $compSerp = $intel->checkSerpRank($keyword, $compHost, $country, $language);
+
+                $serpComparison = [
+                    'keyword' => $keyword,
+                    'country' => $country,
+                    'your_position' => $yourSerp['position'],
+                    'your_matched_url' => $yourSerp['matched_url'],
+                    'competitor_position' => $compSerp['position'],
+                    'competitor_matched_url' => $compSerp['matched_url'],
+                    'top_results' => $yourSerp['top_results'],
+                    'related_searches' => $yourSerp['related_searches'],
+                ];
+            } catch (Throwable $e) {
+                $serpComparison = [
+                    'keyword' => $keyword,
+                    'error' => $e->getMessage(),
+                    'top_results' => [],
+                ];
+            }
+        }
+
+        return response()->json([
+            'strategy' => $strategy,
+            'your_url' => $yourUrl,
+            'competitor_url' => $competitorUrl,
+            'your_lighthouse' => $yourPsi,
+            'competitor_lighthouse' => $compPsi,
+            'serp_comparison' => $serpComparison,
+            'checked_at' => now()->toIso8601String(),
+        ]);
+    }
 }

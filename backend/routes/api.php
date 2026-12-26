@@ -22,6 +22,7 @@ Route::prefix('public')->group(function () {
     Route::post('/keyword-suggest', [PublicSeoController::class, 'keywordSuggest'])->middleware('throttle:30,1');
     Route::post('/serp-check', [PublicSeoController::class, 'serpCheck'])->middleware('throttle:20,1');
     Route::post('/index-check', [PublicSeoController::class, 'indexCheck'])->middleware('throttle:20,1');
+    Route::post('/competitor-compare', [PublicSeoController::class, 'competitorCompare'])->middleware('throttle:15,1');
 });
 
 Route::prefix('auth')->group(function () {
