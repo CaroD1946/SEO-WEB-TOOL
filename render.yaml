@@ -1,0 +1,82 @@
+databases:
+  - name: seo-platform-db
+    plan: free
+    databaseName: seo_platform
+    user: seo_user
+
+services:
+  - type: web
+    name: seo-platform-engine
+    runtime: docker
+    rootDir: seo-engine
+    dockerfilePath: ./Dockerfile
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: SERP_PROVIDER_MODE
+        value: sandbox
+      - key: INTERNAL_ENGINE_SECRET
+        sync: false
+
+  - type: web
+    name: seo-platform-api
+    runtime: docker
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    plan: free
+    healthCheckPath: /api/health
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: APP_DEBUG
+        value: "false"
+      - key: APP_KEY
+        sync: false
+      - key: DB_CONNECTION
+        value: pgsql
+      - key: DB_HOST
+        fromDatabase:
+          name: seo-platform-db
+          property: host
+      - key: DB_PORT
+        fromDatabase:
+          name: seo-platform-db
+          property: port
+      - key: DB_DATABASE
+        fromDatabase:
+          name: seo-platform-db
+          property: database
+      - key: DB_USERNAME
+        fromDatabase:
+          name: seo-platform-db
+          property: user
+      - key: DB_PASSWORD
+        fromDatabase:
+          name: seo-platform-db
+          property: password
+      - key: QUEUE_CONNECTION
+        value: database
+      - key: CACHE_STORE
+        value: database
+      - key: RUN_MIGRATIONS
+        value: "true"
+      - key: RUN_SEED
+        value: "true"
+      - key: RUN_QUEUE_WORKER
+        value: "true"
+      - key: FRONTEND_URL
+        value: https://carodlibrary.id.vn
+      - key: CORS_ALLOWED_ORIGINS
+        value: http://localhost:5173,https://carodlibrary.id.vn
+      - key: PYTHON_ENGINE_URL
+        sync: false
+      - key: INTERNAL_ENGINE_SECRET
+        sync: false
+      - key: GOOGLE_PAGESPEED_API_KEY
+        sync: false
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      - key: GOOGLE_REDIRECT_URI
+        sync: false

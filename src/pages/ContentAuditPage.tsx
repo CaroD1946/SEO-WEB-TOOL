@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { EChartsOption } from "echarts";
 import {
   FileCode2,
@@ -42,6 +42,26 @@ export function ContentAuditPage() {
   const [analyzingLive, setAnalyzingLive] = useState(false);
   const [liveReport, setLiveReport] = useState<ApiCrawledPage | null>(null);
   const [detailCheck, setDetailCheck] = useState<ContentCheckItem | null>(null);
+
+  useEffect(() => {
+    if (!isLiveMode || activeProject.id === "0") {
+      setLiveReport(null);
+      return;
+    }
+    let cancelled = false;
+    setUrlInput(`https://${activeProject.domain}`);
+    api.contentAudit
+      .list(activeProject.id)
+      .then((res) => {
+        if (!cancelled) setLiveReport(res.latest);
+      })
+      .catch(() => {
+        if (!cancelled) setLiveReport(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isLiveMode, activeProject.id, activeProject.domain]);
 
   const result = useMemo(() => {
     void analyzedKey;

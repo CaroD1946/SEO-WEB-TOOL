@@ -1,12 +1,195 @@
-import { useMemo, useState } from "react";
-import { Download, Printer, FileDown, Calendar } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Download, Printer, FileDown, Calendar, RefreshCw } from "lucide-react";
 import { useDemo } from "@/context/DemoContext";
 import { buildReportsForProject } from "@/mock/reports";
+import { api } from "@/services/api";
+import type { SeoReportTemplate } from "@/types/seo";
 import { Badge } from "@/components/ui/Badge";
 import { DemoBanner } from "@/components/ui/DemoBanner";
 import { KpiStrip } from "@/components/ui/KpiStrip";
 import { downloadCsv } from "@/utils/csv";
 import { cn } from "@/utils/cn";
+
+const TAB_TO_API_TYPE: Record<string, "overview" | "technical" | "keywords" | "pagespeed" | "content"> = {
+  "rep-overview": "overview",
+  "rep-technical": "technical",
+  "rep-keyword": "keywords",
+  "rep-pagespeed": "pagespeed",
+  "rep-content": "content",
+};
+
+function mapLiveReportResponse(
+  tabId: string,
+  res: {
+    report_type: string;
+    generated_at: string;
+    website: { id: number; name: string; domain: string };
+    data: Record<string, unknown>;
+  },
+  dateRange: string
+): SeoReportTemplate {
+  const data = res.data || {};
+  const domain = res.website.domain;
+  const generatedAt = `PostgreSQL Live • ${new Date(res.generated_at).toLocaleString("vi-VN")}`;
+
+  if (res.report_type === "technical") {
+    const pages = (data.crawled_pages as Array<Record<string, unknown>>) || [];
+    const broken = (data.broken_links as Array<Record<string, unknown>>) || [];
+    return {
+      id: tabId,
+      type: "Technical SEO Report",
+      title: `Báo cáo Technical SEO Audit – ${domain}`,
+      description: `Dữ liệu thu thập thật từ Python Crawler và PostgreSQL (${dateRange}).`,
+      generatedAt,
+      highlights: [
+        { label: "Trang đã crawl", value: String(pages.length) },
+        { label: "Broken Links", value: String(broken.length) },
+        {
+          label: "HTTP >= 400",
+          value: String(pages.filter((p) => Number(p.http_status ?? 200) >= 400).length),
+        },
+        {
+          label: "Thiếu Meta Desc",
+          value: String(pages.filter((p) => !p.meta_description).length),
+        },
+      ],
+      rows:
+        broken.length > 0
+          ? broken.map((b) => ({
+              "URL nguồn": String(b.source_url ?? ""),
+              "URL đích": String(b.target_url ?? ""),
+              HTTP: String(b.http_status ?? "—"),
+              "Loại lỗi": String(b.issue_type ?? "broken_link"),
+              "Mức độ": String(b.severity ?? "critical").toUpperCase(),
+            }))
+          : pages.map((p) => ({
+              URL: String(p.url ?? ""),
+              HTTP: String(p.http_status ?? "—"),
+              Title: String(p.title ?? "(Thiếu Title)"),
+              "Meta Description": p.meta_description ? "Có" : "Thiếu",
+              Canonical: p.canonical_url ? "Có" : "Thiếu",
+            })),
+    };
+  }
+
+  if (res.report_type === "keywords") {
+    const kws = (data.keywords as Array<Record<string, unknown>>) || [];
+    return {
+      id: tabId,
+      type: "Keyword Report",
+      title: `Báo cáo Thứ hạng Từ khóa – ${domain}`,
+      description: "Danh sách từ khóa đang theo dõi trong PostgreSQL.",
+      generatedAt,
+      highlights: [
+        { label: "Tổng từ khóa", value: String(kws.length) },
+        {
+          label: "Top 10",
+          value: String(kws.filter((k) => Number(k.current_position ?? 999) <= 10).length),
+        },
+        {
+          label: "Mobile",
+          value: String(kws.filter((k) => k.device === "mobile").length),
+        },
+        {
+          label: "Desktop",
+          value: String(kws.filter((k) => k.device !== "mobile").length),
+        },
+      ],
+      rows: kws.map((k) => ({
+        "Từ khóa": String(k.keyword ?? ""),
+        Intent: String(k.search_intent ?? "informational"),
+        "Vị trí": k.current_position ? `#${k.current_position}` : "—",
+        "Search Volume": Number(k.search_volume ?? 0),
+        KD: Number(k.keyword_difficulty ?? 0),
+        "Thiết bị": String(k.device ?? "desktop"),
+      })),
+    };
+  }
+
+  if (res.report_type === "pagespeed") {
+    const reports = (data.reports as Array<Record<string, unknown>>) || [];
+    const mob = reports.find((r) => r.strategy === "mobile");
+    const desk = reports.find((r) => r.strategy === "desktop");
+    return {
+      id: tabId,
+      type: "PageSpeed Report",
+      title: `Báo cáo Hiệu suất PageSpeed – ${domain}`,
+      description: "Lịch sử đo Lighthouse & Core Web Vitals từ Google PageSpeed Insights v5.",
+      generatedAt,
+      highlights: [
+        { label: "Performance (Mobile)", value: mob ? `${mob.performance_score}/100` : "—" },
+        { label: "Performance (Desktop)", value: desk ? `${desk.performance_score}/100` : "—" },
+        { label: "Mobile LCP (ms)", value: mob?.lcp_ms != null ? String(mob.lcp_ms) : "—" },
+        { label: "Số lần đo", value: String(reports.length) },
+      ],
+      rows: reports.map((r) => ({
+        URL: String(r.target_url ?? ""),
+        "Thiết bị": String(r.strategy ?? "mobile"),
+        Performance: `${r.performance_score ?? 0}/100`,
+        SEO: `${r.seo_score ?? 0}/100`,
+        "LCP (ms)": r.lcp_ms != null ? String(r.lcp_ms) : "—",
+        CLS: r.cls != null ? String(r.cls) : "—",
+        "Thời điểm": r.measured_at ? new Date(String(r.measured_at)).toLocaleString("vi-VN") : "—",
+      })),
+    };
+  }
+
+  if (res.report_type === "content") {
+    const pages = (data.pages as Array<Record<string, unknown>>) || [];
+    const avgScore =
+      pages.length > 0
+        ? Math.round(pages.reduce((acc, p) => acc + Number(p.seo_score ?? 0), 0) / pages.length)
+        : 0;
+    return {
+      id: tabId,
+      type: "Content Audit Report",
+      title: `Báo cáo Content SEO Audit – ${domain}`,
+      description: "Kết quả phân tích On-page SEO từ Python Engine lưu trong PostgreSQL.",
+      generatedAt,
+      highlights: [
+        { label: "Trang đã phân tích", value: String(pages.length) },
+        { label: "SEO Score TB", value: pages.length > 0 ? `${avgScore}/100` : "—" },
+        { label: "Chuẩn Title", value: "30–65 ký tự" },
+        { label: "Chuẩn Heading", value: "1 thẻ H1 duy nhất" },
+      ],
+      rows: pages.map((p) => ({
+        URL: String(p.url ?? ""),
+        Title: String(p.title ?? "(Không có)"),
+        "Word Count": Number(p.word_count ?? 0),
+        "SEO Score": p.seo_score != null ? `${p.seo_score}/100` : "—",
+        "Số vấn đề": Number(p.issues_count ?? 0),
+      })),
+    };
+  }
+
+  const website = (data.website as Record<string, unknown>) || {};
+  const latestPsi = (data.latest_pagespeed as Record<string, unknown>) || null;
+  const kwCount = Number(data.keywords_count ?? 0);
+  const crawledCount = Number(data.crawled_pages_count ?? 0);
+  const brokenCount = Number(data.broken_links_count ?? 0);
+  const indexCount = Number(data.index_checks_count ?? 0);
+
+  return {
+    id: tabId,
+    type: "SEO Overview Report",
+    title: `Báo cáo Tổng quan SEO – ${domain}`,
+    description: `Tổng hợp số liệu thực tế từ PostgreSQL (${dateRange}).`,
+    generatedAt,
+    highlights: [
+      { label: "SEO Health Score", value: `${website.seo_score ?? 0}/100` },
+      { label: "PageSpeed Perf", value: latestPsi ? `${latestPsi.performance_score}/100` : "—" },
+      { label: "Từ khóa theo dõi", value: String(kwCount) },
+      { label: "URLs đã kiểm tra Index", value: String(indexCount) },
+    ],
+    rows: [
+      { "Hạng mục": "SEO Health Score", "Giá trị": `${website.seo_score ?? 0}/100`, "Trạng thái": String(website.status ?? "active"), "Nguồn": "PostgreSQL" },
+      { "Hạng mục": "Số trang đã crawl", "Giá trị": crawledCount, "Trạng thái": "Python Crawler", "Nguồn": "PostgreSQL" },
+      { "Hạng mục": "Broken Links phát hiện", "Giá trị": brokenCount, "Trạng thái": brokenCount === 0 ? "Ổn định" : "Cần xử lý", "Nguồn": "PostgreSQL" },
+      { "Hạng mục": "Lượt kiểm tra Index (GSC)", "Giá trị": indexCount, "Trạng thái": "Search Console API", "Nguồn": "PostgreSQL" },
+      { "Hạng mục": "Từ khóa đang theo dõi", "Giá trị": kwCount, "Trạng thái": "Rank Tracker", "Nguồn": "PostgreSQL" },
+    ],
+  };
+}
 
 export function ReportsPage() {
   const {
@@ -15,13 +198,16 @@ export function ReportsPage() {
     indexRecords,
     technicalIssues,
     pagespeedMap,
+    isLiveMode,
     addToast,
   } = useDemo();
 
   const [dateRange, setDateRange] = useState("30 ngày gần nhất");
   const [selectedReportId, setSelectedReportId] = useState("rep-overview");
+  const [liveReport, setLiveReport] = useState<SeoReportTemplate | null>(null);
+  const [loadingLive, setLoadingLive] = useState(false);
 
-  const reports = useMemo(
+  const mockReports = useMemo(
     () =>
       buildReportsForProject(
         activeProject,
@@ -34,8 +220,34 @@ export function ReportsPage() {
     [activeProject, rankings, indexRecords, technicalIssues, pagespeedMap, dateRange]
   );
 
-  const activeReport =
-    reports.find((r) => r.id === selectedReportId) || reports[0];
+  const fetchLiveReport = useCallback(async () => {
+    if (!isLiveMode || activeProject.id === "0") {
+      setLiveReport(null);
+      return;
+    }
+    const apiType = TAB_TO_API_TYPE[selectedReportId] || "overview";
+    setLoadingLive(true);
+    try {
+      const res = await api.reports.get(activeProject.id, apiType);
+      setLiveReport(mapLiveReportResponse(selectedReportId, res, dateRange));
+    } catch (err) {
+      addToast(
+        "Lỗi tải báo cáo Live",
+        err instanceof Error ? err.message : "Không thể tải báo cáo từ Laravel.",
+        "error"
+      );
+    } finally {
+      setLoadingLive(false);
+    }
+  }, [isLiveMode, activeProject.id, selectedReportId, dateRange, addToast]);
+
+  useEffect(() => {
+    void fetchLiveReport();
+  }, [fetchLiveReport]);
+
+  const fallbackMock =
+    mockReports.find((r) => r.id === selectedReportId) || mockReports[0];
+  const activeReport = isLiveMode && liveReport ? liveReport : fallbackMock;
 
   const handleExportCsv = (rep = activeReport) => {
     if (!rep.rows.length) {
@@ -45,16 +257,24 @@ export function ReportsPage() {
     const headers = Object.keys(rep.rows[0]);
     const rows = rep.rows.map((row) => headers.map((h) => row[h]));
     downloadCsv(`${rep.id}-${activeProject.domain}.csv`, headers, rows);
-    addToast("Đã xuất báo cáo CSV", `${rep.title} (${rows.length} dòng Mock Data).`);
+    addToast(
+      "Đã xuất báo cáo CSV",
+      `${rep.title} (${rows.length} dòng ${isLiveMode ? "PostgreSQL" : "Mock Data"}).`
+    );
   };
 
   const handlePrintOrPdf = (isPdf: boolean) => {
+    const prevTitle = document.title;
+    document.title = `${activeReport.id}-${activeProject.domain}`;
     addToast(
       isPdf ? "Đang mở hộp thoại lưu PDF" : "Đang mở hộp thoại in báo cáo",
-      "Trong cửa sổ Print của trình duyệt, chọn 'Save as PDF' để lưu thành tệp PDF hoàn toàn ở Frontend.",
+      "Trong cửa sổ Print của trình duyệt, chọn 'Save as PDF' để lưu thành tệp PDF.",
       "info"
     );
-    setTimeout(() => window.print(), 250);
+    setTimeout(() => {
+      window.print();
+      document.title = prevTitle;
+    }, 250);
   };
 
   return (
@@ -70,6 +290,18 @@ export function ReportsPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {isLiveMode && (
+            <button
+              type="button"
+              disabled={loadingLive}
+              onClick={() => void fetchLiveReport()}
+              className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium hover:bg-slate-50 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-900"
+            >
+              <RefreshCw className={cn("h-3.5 w-3.5", loadingLive && "animate-spin")} />
+              Làm mới
+            </button>
+          )}
+
           <div className="flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-900">
             <Calendar className="h-3.5 w-3.5 text-indigo-500" />
             <select
@@ -112,13 +344,13 @@ export function ReportsPage() {
 
       <DemoBanner
         message="Trang báo cáo tổng hợp trực tiếp từ dữ liệu Mock trong phiên Demo hiện tại. Hỗ trợ xem trước, xuất CSV thực tế và In / Lưu PDF trực tiếp từ trình duyệt."
-        liveMessage="Báo cáo được tổng hợp trực tiếp từ PostgreSQL (Overview, Technical SEO, Keywords, PageSpeed, Content Audit) và hỗ trợ xuất CSV / In PDF."
+        liveMessage="Báo cáo được truy vấn trực tiếp từ endpoint `/api/websites/{id}/reports` trên PostgreSQL và hỗ trợ Export CSV / In PDF."
       />
 
       {/* Flat Horizontal Tabs for 5 Report Types */}
       <div className="no-print flex overflow-x-auto border-b border-slate-200 dark:border-slate-800">
-        {reports.map((rep) => {
-          const isSel = rep.id === activeReport.id;
+        {mockReports.map((rep) => {
+          const isSel = rep.id === selectedReportId;
           return (
             <button
               key={rep.id}
@@ -142,7 +374,9 @@ export function ReportsPage() {
         <div className="border-b border-slate-200 px-5 py-4 dark:border-slate-800">
           <div className="flex items-center gap-2">
             <Badge variant="primary">{activeReport.type}</Badge>
-            <Badge variant="demo">MOCK DATA</Badge>
+            <Badge variant={isLiveMode ? "success" : "demo"}>
+              {isLiveMode ? "LIVE POSTGRESQL" : "MOCK DATA"}
+            </Badge>
           </div>
           <h2 className="mt-2 text-lg font-semibold text-slate-900 dark:text-white">
             {activeReport.title}
