@@ -1,17 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
 import {
-  DEFAULT_SETTINGS,
-  INITIAL_ACTIVITIES,
-  INITIAL_NOTIFICATIONS,
-  INITIAL_OVERVIEW_ISSUES,
-  INITIAL_PROJECTS,
-} from "@/mock/projects";
-import { INITIAL_RANKINGS } from "@/mock/rankings";
-import { INITIAL_INDEX_RECORDS } from "@/mock/indexing";
-import { INITIAL_PAGESPEED_DATA } from "@/mock/pagespeed";
-import { INITIAL_TECHNICAL_ISSUES } from "@/mock/technical-audit";
-import { INITIAL_COMPETITORS } from "@/mock/competitors";
-import {
   api,
   getAuthToken,
   setApiBaseUrl,
@@ -67,44 +55,59 @@ interface PersistedState {
   settings: DemoSettings;
 }
 
+const DEFAULT_SETTINGS: DemoSettings = {
+  profileName: "CaroD SEO Workspace",
+  profileEmail: "seo@carodlibrary.id.vn",
+  profileRole: "SEO & Web Engineer",
+  defaultCountry: "VN (Việt Nam)",
+  defaultDevice: "Mobile",
+  language: "vi",
+  sidebarCompactDefault: false,
+  notifications: {
+    rankDropAlert: true,
+    crawlErrorAlert: true,
+    weeklySummaryMock: false,
+  },
+};
+
 function getInitialState(): PersistedState {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<PersistedState>;
-      if (parsed && Array.isArray(parsed.projects) && parsed.projects.length > 0) {
+      if (parsed && typeof parsed === "object") {
         return {
           theme: parsed.theme === "dark" ? "dark" : "light",
-          projects: parsed.projects,
-          activeProjectId: parsed.activeProjectId || parsed.projects[0].id,
-          rankings: parsed.rankings || INITIAL_RANKINGS,
-          indexRecords: parsed.indexRecords || INITIAL_INDEX_RECORDS,
-          pagespeedMap: parsed.pagespeedMap || INITIAL_PAGESPEED_DATA,
-          technicalIssues: parsed.technicalIssues || INITIAL_TECHNICAL_ISSUES,
-          overviewIssues: parsed.overviewIssues || INITIAL_OVERVIEW_ISSUES,
-          competitors: parsed.competitors || INITIAL_COMPETITORS,
-          activities: parsed.activities || INITIAL_ACTIVITIES,
-          notifications: parsed.notifications || INITIAL_NOTIFICATIONS,
+          projects: [],
+          activeProjectId: "0",
+          rankings: [],
+          indexRecords: [],
+          pagespeedMap: {},
+          technicalIssues: [],
+          overviewIssues: [],
+          competitors: [],
+          activities: [],
+          notifications: [],
           settings: parsed.settings || DEFAULT_SETTINGS,
         };
       }
     }
   } catch {
-    // Fallback to clean mock state
+    // Fallback to clean state
   }
 
   return {
     theme: "light",
-    projects: INITIAL_PROJECTS,
-    activeProjectId: INITIAL_PROJECTS[0].id,
-    rankings: INITIAL_RANKINGS,
-    indexRecords: INITIAL_INDEX_RECORDS,
-    pagespeedMap: INITIAL_PAGESPEED_DATA,
-    technicalIssues: INITIAL_TECHNICAL_ISSUES,
-    overviewIssues: INITIAL_OVERVIEW_ISSUES,
-    competitors: INITIAL_COMPETITORS,
-    activities: INITIAL_ACTIVITIES,
-    notifications: INITIAL_NOTIFICATIONS,
+    projects: [],
+    activeProjectId: "0",
+    rankings: [],
+    indexRecords: [],
+    pagespeedMap: {},
+    technicalIssues: [],
+    overviewIssues: [],
+    competitors: [],
+    activities: [],
+    notifications: [],
     settings: DEFAULT_SETTINGS,
   };
 }
@@ -441,44 +444,19 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
       id: `proj-${Date.now()}`,
       name: data.name.trim(),
       domain: cleanDomain,
-      description: data.description.trim() || "Website mẫu mới được thêm trong phiên Demo.",
-      seoScore: 79,
-      organicClicks: 4850,
-      organicImpressions: 76400,
-      avgPosition: 14.2,
+      description: data.description.trim(),
+      seoScore: 0,
+      organicClicks: 0,
+      organicImpressions: 0,
+      avgPosition: 0,
       totalKeywords: 0,
-      indexedPages: 84,
-      totalPages: 100,
-      crawledUrls: 100,
-      lastAudit: "Vừa tạo (Mock Data)",
-      status: "Needs Attention",
-      isDemoData: true,
+      indexedPages: 0,
+      totalPages: 0,
+      crawledUrls: 0,
+      lastAudit: "Chưa kiểm tra",
+      status: "Healthy",
+      isDemoData: false,
     };
-
-    setState((prev) => ({
-      ...prev,
-      projects: [newProj, ...prev.projects],
-      activeProjectId: newProj.id,
-      pagespeedMap: {
-        ...prev.pagespeedMap,
-        [newProj.id]: {
-          ...INITIAL_PAGESPEED_DATA["proj-zkar"],
-          projectId: newProj.id,
-          sampleUrl: `https://${cleanDomain}/`,
-        },
-      },
-      activities: [
-        {
-          id: `act-${Date.now()}`,
-          projectId: newProj.id,
-          type: "Website Audit Completed",
-          message: `Đã thêm dự án mẫu ${cleanDomain} vào phiên Demo.`,
-          timestamp: "Vừa xong (Demo)",
-          status: "info",
-        },
-        ...prev.activities,
-      ],
-    }));
     return newProj;
   };
 
@@ -704,19 +682,9 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
       });
       return;
     }
-    setState((prev) => {
-      const existing = prev.pagespeedMap[projectId] || INITIAL_PAGESPEED_DATA["proj-zkar"];
-      return {
-        ...prev,
-        pagespeedMap: {
-          ...prev.pagespeedMap,
-          [projectId]: {
-            ...existing,
-            [device]: updater(existing[device]),
-          },
-        },
-      };
-    });
+    void projectId;
+    void device;
+    void updater;
   };
 
   const addTechnicalIssues = (items: TechnicalIssueItem[]) => {
@@ -758,19 +726,19 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
     localStorage.removeItem(STORAGE_KEY);
     setState((prev) => ({
       theme: prev.theme,
-      projects: INITIAL_PROJECTS,
-      activeProjectId: INITIAL_PROJECTS[0].id,
-      rankings: INITIAL_RANKINGS,
-      indexRecords: INITIAL_INDEX_RECORDS,
-      pagespeedMap: INITIAL_PAGESPEED_DATA,
-      technicalIssues: INITIAL_TECHNICAL_ISSUES,
-      overviewIssues: INITIAL_OVERVIEW_ISSUES,
-      competitors: INITIAL_COMPETITORS,
-      activities: INITIAL_ACTIVITIES,
-      notifications: INITIAL_NOTIFICATIONS,
+      projects: [],
+      activeProjectId: "0",
+      rankings: [],
+      indexRecords: [],
+      pagespeedMap: {},
+      technicalIssues: [],
+      overviewIssues: [],
+      competitors: [],
+      activities: [],
+      notifications: [],
       settings: DEFAULT_SETTINGS,
     }));
-    addToast("Đã khôi phục dữ liệu Demo", "Toàn bộ bảng và chỉ số đã trở về trạng thái ban đầu.", "info");
+    addToast("Đã xóa bộ nhớ cục bộ", "Cấu hình trình duyệt đã được đặt lại.", "info");
   };
 
   return (

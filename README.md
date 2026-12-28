@@ -1,51 +1,58 @@
-# SEO Management & Intelligence Platform – Frontend Demo
+# SEO Management & Intelligence Platform
 
-Phiên bản **Demo Frontend** phục vụ trình bày với người hướng dẫn thực tập IT. Toàn bộ số liệu sử dụng **Mock Data** cục bộ (`src/mock/`) và lưu trạng thái tương tác tạm trên trình duyệt (`localStorage`), **không** xây dựng Backend, **không** kết nối Database và **không** gọi Google API thật.
+Nền tảng quản trị, kiểm tra và tối ưu SEO website toàn diện (Full-stack Real Mode) sử dụng dữ liệu thực từ **Google PageSpeed Insights v5**, **Google Search Console**, **Google Suggest**, **Serper.dev Google SERP** và **Python FastAPI Crawler**.
 
-## 1. Công nghệ sử dụng
+## 1. Kiến trúc hệ thống
 
-- **React 19 + TypeScript + Vite**
-- **Tailwind CSS v4** (hỗ trợ Light Mode & Dark Mode)
-- **Apache ECharts** (Line, Area, Bar, Donut, Gauge charts)
-- **React Router DOM** (11 trang điều hướng)
-- **React Hook Form + Zod** (Validation form thêm/sửa Project và Keyword)
-- **Lucide React** (Bộ icon đồng bộ)
+- **Frontend (`/src`):** React 19 + TypeScript + Vite + Tailwind CSS v4 + Apache ECharts (Deploy trên **Vercel**).
+- **Backend API (`/backend`):** Laravel 12 + Sanctum + Queue + PostgreSQL (Deploy trên **Render**).
+- **SEO Processing Engine (`/seo-engine`):** Python 3.11 + FastAPI + HTTPX + BeautifulSoup4 + lxml (Deploy trên **Render**).
 
-## 2. Hướng dẫn cài đặt và chạy Demo trên máy tính
+## 2. Các chức năng chính
 
-Yêu cầu: **Node.js >= 18** (khuyến nghị LTS).
+1. **Google SEO Checker (`/seo-checker` & `/`):** Nhập URL + Focus Keyword để chấm điểm SEO Google (0–100), kiểm tra Lighthouse SEO checklist, Core Web Vitals, On-Page và Indexability không cần đăng nhập.
+2. **PageSpeed Analyzer (`/pagespeed`):** Đo điểm Performance, Accessibility, Best Practices, SEO và 5 chỉ số Core Web Vitals (LCP, INP, CLS, FCP, TTFB) theo Mobile/Desktop qua Google PSI v5.
+3. **Index Checker (`/index-checker`):** Kiểm tra khả năng lập chỉ mục (HTTP status, `robots.txt`, `meta noindex`, `canonical`, `site:` Google Search) và kết nối **Google Search Console URL Inspection API** (OAuth 2.0).
+4. **Rank Tracker (`/rank-tracker`):** Kiểm tra thứ hạng Top 100 Google Search thật qua Serper.dev và lưu lịch sử biến động theo dự án vào PostgreSQL.
+5. **Keyword Research (`/keyword-research`):** Gợi ý từ khóa realtime từ **Google Autocomplete / Suggest** theo quốc gia và ngôn ngữ, phân nhóm Search Intent và xuất CSV.
+6. **Content Audit (`/content-audit`):** Phân tích SEO On-Page từ URL thật qua Python SEO Engine hoặc kiểm tra trực tiếp HTML/Văn bản.
+7. **Technical SEO Audit (`/technical-audit`):** Crawler BFS thu thập liên kết nội bộ, phát hiện Broken Links (404/500), kiểm tra `robots.txt`, `sitemap.xml`, HTTPS, redirect chains và canonical.
+8. **Competitor Analysis (`/competitors`):** So sánh đối đầu hiệu suất Lighthouse và thứ hạng từ khóa Google giữa website của bạn và đối thủ.
+9. **My Projects, SEO Reports & Settings:** Quản lý nhiều website trên PostgreSQL, tổng hợp & xuất báo cáo CSV/PDF, kéo Search Analytics thật từ GSC.
+
+## 3. Chạy phát triển cục bộ (Local Development)
 
 ```bash
-# 1. Cài đặt thư viện
+# 1. Database PostgreSQL & Redis (Docker)
+docker compose up -d
+
+# 2. Backend Laravel API
+cd backend
+composer install
+php artisan migrate --seed
+php artisan serve --port=8000
+php artisan queue:work
+
+# 3. Python SEO Engine
+cd ../seo-engine
+pip install -r requirements.txt
+uvicorn app.main:app --host 127.0.0.1 --port 8001
+
+# 4. Frontend React
+cd ..
 npm install
-
-# 2. Chạy môi trường Demo (Development Server)
 npm run dev
-
-# 3. Kiểm tra build production (tùy chọn)
-npm run build
 ```
 
-Sau khi chạy `npm run dev`, mở trình duyệt tại địa chỉ được Vite hiển thị (mặc định `http://localhost:5173`).
+## 4. Kiểm thử tự động
 
-## 3. Danh sách 11 trang đã hoàn thành
+```bash
+# Frontend TypeScript & Production Build
+npm run build
 
-1. **Overview (`/`)** – SEO Health Gauge, 6 chỉ số KPI, biểu đồ hiệu suất lọc theo `7d / 30d / 90d / 12m`, tóm tắt lỗi SEO + Modal chi tiết, bảng từ khóa và nhật ký hoạt động mẫu.
-2. **My Projects (`/projects`)** – Quản lý website mẫu dạng Card/Table, Thêm/Sửa/Xóa/Xem chi tiết và chuyển đổi Active Project toàn hệ thống.
-3. **Rank Tracker (`/rank-tracker`)** – Biểu đồ lịch sử thứ hạng tương tác, bảng từ khóa có Tìm kiếm, Lọc, Sắp xếp, Phân trang, Thêm từ khóa (sinh lịch sử Mock) và Xóa.
-4. **Index Checker (`/index-checker`)** – Kiểm tra URL đơn lẻ và Bulk URL Input theo logic mô phỏng (8 trạng thái Index), lọc trạng thái và Export CSV.
-5. **PageSpeed Analyzer (`/pagespeed`)** – Chuyển đổi Mobile / Desktop, 4 biểu đồ Gauge Lighthouse, 5 chỉ số Core Web Vitals, danh sách Opportunities và nút Run Analysis mô phỏng.
-6. **Keyword Research (`/keyword-research`)** – Tra cứu trên tập Mock Dataset có sẵn (hiển thị Empty State minh bạch khi chưa có từ khóa mẫu), biểu đồ xu hướng, phân nhóm Intent, thêm vào Rank Tracker và Export CSV.
-7. **Content Audit (`/content-audit`)** – Phân tích trực tiếp HTML (DOMParser) và văn bản thuần bằng JavaScript trên Frontend, chấm điểm SEO Score theo trọng số và sao chép khuyến nghị.
-8. **Technical SEO Audit (`/technical-audit`)** – Kiểm tra 10 nhóm lỗi kỹ thuật, biểu đồ phân bổ lỗi, nút Start Audit mô phỏng tiến trình quét và lọc chi tiết lỗi.
-9. **Competitor Analysis (`/competitors`)** – So sánh đối thủ mẫu, biểu đồ cột đối chiếu, Shared Keywords và Keyword Gap (thêm nhanh sang Rank Tracker).
-10. **SEO Reports (`/reports`)** – 5 mẫu báo cáo tổng hợp trực tiếp từ Mock State, lọc ngày, xem trước, Export CSV, In và Lưu PDF trực tiếp bằng trình duyệt.
-11. **Settings (`/settings`)** – Hồ sơ demo, chuyển đổi Light/Dark Mode, tùy chọn thông báo và nút **Reset Demo Data**.
+# Backend Laravel Feature & Unit Tests
+cd backend && php artisan test
 
-## 4. Các phần đang mô phỏng (Chưa có Backend / API)
-
-- Số liệu Organic Clicks, Impressions, thứ hạng từ khóa (Rank Tracker) và lưu lượng đối thủ là **Mock Data** (`src/mock/`).
-- Index Checker không gọi Google Search Console URL Inspection API.
-- PageSpeed Analyzer không gọi Google PageSpeed Insights API v5.
-- Keyword Research không gọi Google Ads API hoặc DataForSEO.
-- Dữ liệu thêm/sửa/xóa chỉ lưu trong `localStorage` của trình duyệt.
+# Python SEO Engine Tests
+cd seo-engine && pytest tests/test_seo_engine.py -q
+```

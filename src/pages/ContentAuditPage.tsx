@@ -11,7 +11,6 @@ import {
   Loader2,
 } from "lucide-react";
 import { useDemo } from "@/context/DemoContext";
-import { CONTENT_AUDIT_PRESETS } from "@/mock/content-audit";
 import { analyzeSeoContent } from "@/utils/contentAnalyzer";
 import { api, type ApiCrawledPage } from "@/services/api";
 import { pollAuditJob } from "@/hooks/useJobPolling";
@@ -22,22 +21,34 @@ import { DemoBanner } from "@/components/ui/DemoBanner";
 import { EChartBox } from "@/components/charts/EChartBox";
 import { cn } from "@/utils/cn";
 
+const DEFAULT_HTML_TEMPLATE = `<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <title>Hướng Dẫn Tối Ưu SEO On-Page Cho Website</title>
+  <meta name="description" content="Hướng dẫn kiểm tra và tối ưu Title, Meta Description, H1/H2, mật độ từ khóa và thẻ alt hình ảnh chuẩn Google SEO." />
+</head>
+<body>
+  <h1>Hướng Dẫn Tối Ưu SEO On-Page Chuẩn Google</h1>
+  <p>Tối ưu SEO On-Page giúp công cụ tìm kiếm hiểu chính xác chủ đề trang web và cải thiện thứ hạng tự nhiên.</p>
+  <h2>1. Tối ưu thẻ Title và Heading</h2>
+  <p>Đảm bảo mỗi trang có duy nhất một thẻ H1 chứa từ khóa mục tiêu và phân cấp H2, H3 rõ ràng.</p>
+</body>
+</html>`;
+
 export function ContentAuditPage() {
   const { activeProject, isLiveMode, addToast, theme } = useDemo();
 
-  const initialPreset =
-    CONTENT_AUDIT_PRESETS.find((p) => p.projectId === activeProject.id) ||
-    CONTENT_AUDIT_PRESETS[0];
-
-  const [inputTab, setInputTab] = useState<"url" | "html" | "text">("html");
+  const [inputTab, setInputTab] = useState<"url" | "html" | "text">("url");
   const [urlInput, setUrlInput] = useState(() =>
-    isLiveMode && activeProject.id !== "0" ? `https://${activeProject.domain}` : initialPreset.url
+    isLiveMode && activeProject.id !== "0"
+      ? `https://${activeProject.domain}`
+      : "https://carodlibrary.id.vn"
   );
-  const [htmlInput, setHtmlInput] = useState(initialPreset.html);
+  const [htmlInput, setHtmlInput] = useState(DEFAULT_HTML_TEMPLATE);
   const [textInput, setTextInput] = useState(
     `Hướng Dẫn Tối Ưu SEO On-Page Cho Website Doanh Nghiệp\nTìm hiểu cách tối ưu Title, Meta Description, Heading và mật độ từ khóa chuẩn SEO.\nViệc tối ưu SEO On-Page giúp công cụ tìm kiếm hiểu đúng chủ đề trang web. Hãy đảm bảo mỗi trang chỉ có 1 thẻ H1 duy nhất, độ dài bài viết đủ sâu và các thẻ H2 chia bố cục mạch lạc.`
   );
-  const [targetKeyword, setTargetKeyword] = useState(initialPreset.targetKeyword);
+  const [targetKeyword, setTargetKeyword] = useState("seo on-page");
   const [analyzedKey, setAnalyzedKey] = useState(0);
   const [analyzingLive, setAnalyzingLive] = useState(false);
   const [liveReport, setLiveReport] = useState<ApiCrawledPage | null>(null);
@@ -323,24 +334,9 @@ export function ContentAuditPage() {
                     {analyzingLive ? "Đang phân tích..." : "Analyze"}
                   </button>
                 </div>
-                <div className="flex flex-wrap gap-1.5">
-                  {CONTENT_AUDIT_PRESETS.map((p) => (
-                    <button
-                      key={p.id}
-                      type="button"
-                      onClick={() => {
-                        setUrlInput(p.url);
-                        setHtmlInput(p.html);
-                        setTargetKeyword(p.targetKeyword);
-                        setInputTab("html");
-                        addToast("Đã nạp nội dung mẫu", p.url);
-                      }}
-                      className="rounded border border-slate-200 bg-slate-50 px-2 py-1 font-mono text-[11px] text-indigo-600 hover:bg-indigo-50 dark:border-slate-700 dark:bg-slate-800 dark:text-indigo-400"
-                    >
-                      {p.url}
-                    </button>
-                  ))}
-                </div>
+                <p className="text-[11px] text-slate-500">
+                  Nhập URL bất kỳ để tải HTML thực tế qua Python SEO Engine và chấm điểm On-Page (0–100).
+                </p>
               </div>
             ) : inputTab === "html" ? (
               <div className="space-y-1.5">
